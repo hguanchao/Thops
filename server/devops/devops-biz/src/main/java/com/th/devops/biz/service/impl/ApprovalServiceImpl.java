@@ -181,6 +181,8 @@ public class ApprovalServiceImpl implements IApprovalService {
                 .orderByAsc(Approval::getExpireAt).last("limit 100"));
         for (Approval approval : approvals) {
             approval.setStatus(ApprovalStatusEnum.EXPIRED.getCode());
+            approval.setHandleTime(new Date());
+            approval.setComment("审批超时，系统自动过期");
             approval.setVersion(approval.getVersion() == null ? 1 : approval.getVersion() + 1);
             approvalMapper.updateById(approval);
             publishResolved(approval);
@@ -215,7 +217,7 @@ public class ApprovalServiceImpl implements IApprovalService {
             throw new AuthException(HttpStatus.FORBIDDEN, "当前用户无权处理该审批");
         }
         approval.setChannel(channel.getCode());
-        approval.setHandleUser(userId);
+        approval.setHandleUser(operatorId);
         approval.setHandleTime(new Date());
         approval.setComment(comment);
         approval.setVersion(approval.getVersion() == null ? 1 : approval.getVersion() + 1);
