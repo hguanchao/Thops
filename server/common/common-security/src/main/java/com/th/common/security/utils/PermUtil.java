@@ -33,8 +33,32 @@ public final class PermUtil {
             return false;
         }
         for (AuthPerm perm : permissions) {
-            for (String item : required) {
-                if (matches(perm.getPerms(), item)) {
+            if (matchesNode(perm, required)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 递归匹配菜单树：登录返回的权限是树结构，按钮权限在子节点上
+     *
+     * @param perm     当前节点
+     * @param required 所需权限
+     * @return 是否满足
+     */
+    private static boolean matchesNode(AuthPerm perm, String... required) {
+        if (perm == null) {
+            return false;
+        }
+        for (String item : required) {
+            if (matches(perm.getPerms(), item)) {
+                return true;
+            }
+        }
+        if (CollUtil.isNotEmpty(perm.getChildren())) {
+            for (AuthPerm child : perm.getChildren()) {
+                if (matchesNode(child, required)) {
                     return true;
                 }
             }
