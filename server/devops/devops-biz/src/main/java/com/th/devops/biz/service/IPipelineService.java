@@ -106,11 +106,12 @@ public interface IPipelineService extends IService<Pipeline> {
     boolean lock(Long pipelineId, Integer version, Integer locked);
 
     /**
-     * 内置插件
+     * 可用插件（内置 + 项目已授权的市场插件）
      *
+     * @param pipelineId 流水线id，为空时只返回内置插件
      * @return 插件
      */
-    List<PluginVO> plugins();
+    List<PluginVO> plugins(Long pipelineId);
 
     /**
      * 取指定版本 DSL，version 为空取当前版本

@@ -78,9 +78,9 @@ public class PipelineController {
 
     @GetMapping("/plugins")
     @PreAuthorize("thops:pipeline:detail")
-    @Operation(summary = "流水线-内置插件")
-    public R<List<PluginVO>> plugins() {
-        return R.data(service.plugins());
+    @Operation(summary = "流水线-可用插件")
+    public R<List<PluginVO>> plugins(@RequestParam(value = "pipelineId", required = false) Long pipelineId) {
+        return R.data(service.plugins(pipelineId));
     }
 
     @GetMapping("/version/list")

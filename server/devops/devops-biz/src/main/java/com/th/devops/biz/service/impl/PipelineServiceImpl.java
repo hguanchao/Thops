@@ -14,6 +14,7 @@ import com.th.common.jdbc.provider.Page;
 import com.th.devops.api.dto.PipelineDTO;
 import com.th.devops.api.dto.pipeline.PipelineDefinition;
 import com.th.devops.api.dto.pipeline.StageDef;
+import com.th.devops.api.dto.pipeline.TaskDef;
 import com.th.devops.api.dto.pipeline.TriggerRule;
 import com.th.devops.api.dto.query.PipelineQuery;
 import com.th.devops.api.entity.App;
@@ -36,6 +37,7 @@ import com.th.devops.biz.pipeline.DefinitionValidator;
 import com.th.devops.biz.pipeline.PipelineSavedEvent;
 import com.th.devops.biz.pipeline.PluginRegistry;
 import com.th.devops.biz.service.IPipelineService;
+import com.th.devops.biz.service.IPluginService;
 import com.th.devops.biz.util.TextDiffUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -64,6 +66,7 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
     private final EnvMapper envMapper;
     private final DefinitionValidator definitionValidator;
     private final PluginRegistry pluginRegistry;
+    private final IPluginService pluginService;
     private final ApplicationEventPublisher eventPublisher;
 
     @Override
@@ -110,7 +113,7 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
         if (AppStatusEnum.ARCHIVED.getCode().equals(app.getStatus())) {
             throw new ServiceException("应用已归档，不能保存流水线");
         }
-        validateDefinition(body.getDefinition());
+        validateDefinition(body.getDefinition(), app.getProjectId());
         long count = count(Wrappers.<Pipeline>lambdaQuery().eq(Pipeline::getAppId, body.getAppId())
                 .eq(Pipeline::getCode, body.getCode())
                 .ne(ObjUtil.isNotEmpty(body.getId()), Pipeline::getId, body.getId()));
@@ -142,6 +145,7 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
         versionEntity.setLocked(0);
         versionEntity.setRemark(body.getRemark());
         pipelineVersionMapper.insert(versionEntity);
+        recordPluginUsage(body.getDefinition(), app.getProjectId());
         lambdaUpdate().eq(Pipeline::getId, pipeline.getId())
                 .set(Pipeline::getCurrentVersion, version).update();
         if (app.getMainPipelineId() == null) {
@@ -180,7 +184,8 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
 
     @Override
     public PipelineDefinition preview(PipelineDTO body) {
-        validateDefinition(body.getDefinition());
+        App app = body.getAppId() == null ? null : appMapper.selectById(body.getAppId());
+        validateDefinition(body.getDefinition(), app == null ? null : app.getProjectId());
         return body.getDefinition();
     }
 
@@ -236,8 +241,18 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
     }
 
     @Override
-    public List<PluginVO> plugins() {
-        return pluginRegistry.list();
+    public List<PluginVO> plugins(Long pipelineId) {
+        Long projectId = null;
+        if (pipelineId != null) {
+            Pipeline pipeline = getById(pipelineId);
+            if (pipeline != null) {
+                App app = appMapper.selectById(pipeline.getAppId());
+                if (app != null) {
+                    projectId = app.getProjectId();
+                }
+            }
+        }
+        return pluginRegistry.list(projectId);
     }
 
     @Override
@@ -249,8 +264,24 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
                 versionEntity.getLocked() != null && versionEntity.getLocked() == 1);
     }
 
-    private void validateDefinition(PipelineDefinition definition) {
-        definitionValidator.validate(definition);
+    /**
+     * 流水线保存时累计市场插件使用量
+     */
+    private void recordPluginUsage(PipelineDefinition definition, Long projectId) {
+        if (definition == null || definition.getStages() == null) {
+            return;
+        }
+        definition.getStages().stream()
+                .filter(stage -> stage.getTasks() != null)
+                .flatMap(stage -> stage.getTasks().stream())
+                .map(TaskDef::getPlugin)
+                .filter(StrUtil::isNotBlank)
+                .distinct()
+                .forEach(plugin -> pluginService.recordUsage(plugin, projectId));
+    }
+
+    private void validateDefinition(PipelineDefinition definition, Long projectId) {
+        definitionValidator.validate(definition, projectId);
         for (StageDef stage : definition.getStages()) {
             StageTypeEnum stageType = StageTypeEnum.of(stage.getType());
             if (stageType == StageTypeEnum.DEPLOY_NON_PROD || stageType == StageTypeEnum.PRODUCTION_RELEASE) {

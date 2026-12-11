@@ -37,6 +37,13 @@ public class DefinitionValidator {
      * @param definition DSL
      */
     public void validate(PipelineDefinition definition) {
+        validate(definition, null);
+    }
+
+    /**
+     * 校验并补全默认值，带项目上下文用于市场插件授权校验
+     */
+    public void validate(PipelineDefinition definition, Long projectId) {
         if (definition == null || CollUtil.isEmpty(definition.getStages())) {
             throw new ServiceException("流水线至少需要一个阶段");
         }
@@ -74,7 +81,7 @@ public class DefinitionValidator {
                     && stage.getEnvId() == null) {
                 throw new ServiceException("阶段[" + stage.getName() + "]必须绑定环境");
             }
-            pluginRegistry.validateStage(stage);
+            pluginRegistry.validateStage(stage, projectId);
         }
         // 依赖引用与唯一开始节点
         List<StageDef> roots = new ArrayList<>();

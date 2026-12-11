@@ -25,7 +25,7 @@ class DefinitionValidatorTest {
     }
 
 
-    private final DefinitionValidator validator = new DefinitionValidator(new PluginRegistry());
+    private final DefinitionValidator validator = new DefinitionValidator(new PluginRegistry(null, null, null));
 
     @Test
     void validPipeline() {
