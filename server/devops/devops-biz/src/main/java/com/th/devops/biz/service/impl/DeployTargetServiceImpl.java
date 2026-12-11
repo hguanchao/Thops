@@ -121,8 +121,7 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
         ConnectTestVO vo = new ConnectTestVO();
         try {
             switch (TargetTypeEnum.of(target.getType())) {
-                case SSH -> probeTcp(String.valueOf(config.get("host")),
-                        config.get("port") == null ? 22 : Integer.parseInt(String.valueOf(config.get("port"))));
+                case SSH -> probeSsh(config);
                 case DOCKER -> {
                     String host = String.valueOf(config.get("host"));
                     if (!host.startsWith("unix://")) {
@@ -185,6 +184,36 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
 
     private String str(Object value) {
         return value == null ? null : String.valueOf(value);
+    }
+
+    private void probeSsh(Map<String, Object> config) throws Exception {
+        com.jcraft.jsch.JSch jsch = new com.jcraft.jsch.JSch();
+        String privateKey = config.get("privateKey") == null ? null : String.valueOf(config.get("privateKey"));
+        String passphrase = config.get("passphrase") == null ? null : String.valueOf(config.get("passphrase"));
+        if (StrUtil.isNotBlank(privateKey)) {
+            if (privateKey.contains("BEGIN")) {
+                jsch.addIdentity("thops-key", privateKey.getBytes(java.nio.charset.StandardCharsets.UTF_8), null,
+                        StrUtil.isBlank(passphrase) ? null
+                                : passphrase.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } else {
+                jsch.addIdentity(privateKey, StrUtil.isBlank(passphrase) ? null : passphrase);
+            }
+        }
+        int port = config.get("port") == null ? 22 : Integer.parseInt(String.valueOf(config.get("port")));
+        com.jcraft.jsch.Session session = jsch.getSession(String.valueOf(config.get("username")),
+                String.valueOf(config.get("host")), port);
+        if (StrUtil.isBlank(privateKey)) {
+            session.setPassword(String.valueOf(config.get("password")));
+        }
+        java.util.Properties sshConfig = new java.util.Properties();
+        sshConfig.put("StrictHostKeyChecking", "no");
+        session.setConfig(sshConfig);
+        session.setTimeout(5000);
+        try {
+            session.connect(5000);
+        } finally {
+            session.disconnect();
+        }
     }
 
     private void probeKubectl(String kubeconfig) throws Exception {

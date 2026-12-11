@@ -5,7 +5,6 @@ import com.th.common.core.http.R;
 import com.th.common.security.annotation.PreAuthorize;
 import com.th.devops.api.dto.NotifyChannelDTO;
 import com.th.devops.api.dto.query.NotifyQuery;
-import com.th.devops.api.entity.NotifyChannel;
 import com.th.devops.api.vo.NotifyChannelVO;
 import com.th.devops.api.vo.NotifyRecordVO;
 import com.th.devops.biz.annotation.AuditLog;
@@ -75,12 +74,5 @@ public class NotifyController {
     public R<String> channelDeleted(@RequestBody List<Long> ids) {
         boolean isSuccess = channelService.deleted(ids);
         return isSuccess ? R.success("删除成功") : R.fail("删除失败");
-    }
-
-    @GetMapping("/channel/enabled")
-    @PreAuthorize("thops:notify:pageList")
-    @Operation(summary = "通知渠道-启用列表")
-    public R<List<NotifyChannel>> channelEnabled() {
-        return R.data(channelService.listEnabled());
     }
 }
