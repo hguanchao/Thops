@@ -13,7 +13,9 @@ import com.th.system.api.entity.RoleDept;
 import com.th.system.api.entity.User;
 import com.th.system.api.enums.DataScopeEnum;
 import com.th.system.api.feign.ISystemFeign;
+import com.th.system.api.vo.UserImVO;
 import com.th.system.api.vo.tree.MenuTree;
+import com.th.system.biz.mapper.UserMapper;
 import com.th.system.biz.service.IDeptService;
 import com.th.system.biz.service.IRoleDeptService;
 import com.th.system.biz.service.IUserRoleService;
@@ -40,6 +42,7 @@ import java.util.stream.Collectors;
 public class SystemFeign implements ISystemFeign {
 
     private final IUserService userService;
+    private final UserMapper userMapper;
     private final IDeptService deptService;
     private final IUserRoleService userRoleService;
     private final IRoleDeptService roleDeptService;
@@ -58,6 +61,22 @@ public class SystemFeign implements ISystemFeign {
         authUser.setPermissions(TreeUtil.build(BeanUtil.copy(permissions, AuthPerm.class)));
         fillDataScope(authUser, NumUtil.toLong(user.getDeptId()), userRoles);
         return authUser;
+    }
+
+    @Override
+    public List<UserImVO> listImUsers(List<Long> ids) {
+        if (CollUtil.isEmpty(ids)) {
+            return List.of();
+        }
+        return userMapper.selectImUsersByIds(ids);
+    }
+
+    @Override
+    public List<Long> listUserIdsByRoles(List<Long> roleIds) {
+        if (CollUtil.isEmpty(roleIds)) {
+            return List.of();
+        }
+        return userMapper.selectUserIdsByRoles(roleIds);
     }
 
     /**

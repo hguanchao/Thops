@@ -47,6 +47,31 @@
           AND account = #{account}
     </select>
 
+    <select id="selectImUsersByIds" resultType="com.th.system.api.vo.UserImVO">
+        SELECT id,
+               account,
+               nickname,
+               oauth_id AS imUserId
+        FROM sys_user
+        WHERE is_deleted = 0
+          AND status = 1
+          AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="selectUserIdsByRoles" resultType="java.lang.Long">
+        SELECT DISTINCT ur.user_id
+        FROM sys_user_role ur
+        INNER JOIN sys_user u ON u.id = ur.user_id AND u.is_deleted = 0 AND u.status = 1
+        WHERE ur.role_id IN
+        <foreach collection="roleIds" item="roleId" open="(" separator="," close=")">
+            #{roleId}
+        </foreach>
+        ORDER BY ur.user_id
+    </select>
+
     <select id="selectPermissionsById" resultType="com.th.system.api.vo.tree.MenuTree">
         SELECT DISTINCT m.id,
                         m.tenant_id   AS tenantId,

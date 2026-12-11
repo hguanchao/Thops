@@ -55,6 +55,9 @@ public class UserDTO {
     @Schema(description = "在职岗位id")
     private String postId;
 
+    @Schema(description = "第三方认证id，兼作企微/钉钉 userid")
+    private String oauthId;
+
     @Schema(description = "授权角色id")
     private String roleId;
 }
