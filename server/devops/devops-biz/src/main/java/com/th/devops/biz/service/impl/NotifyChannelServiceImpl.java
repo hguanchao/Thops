@@ -55,12 +55,24 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         if (body.getEnvId() != null && envMapper.selectById(body.getEnvId()) == null) {
             throw new ServiceException("通知渠道绑定的环境不存在");
         }
+        int targetMode = body.getTargetMode() == null ? 1 : body.getTargetMode();
+        if (targetMode != 1 && targetMode != 2) {
+            throw new ServiceException("接收人来源不合法");
+        }
+        if (targetMode == 2 && (body.getAppId() == null
+                || body.getMemberRoles() == null || body.getMemberRoles().isEmpty())) {
+            throw new ServiceException("按应用成员选人时应用和角色不能为空");
+        }
         NotifyChannel channel = new NotifyChannel();
         channel.setId(body.getId());
         channel.setName(body.getName());
         channel.setType(body.getType());
         channel.setSendMode(sendMode);
         channel.setTargetUser(body.getTargetUser());
+        channel.setTargetMode(targetMode);
+        channel.setAppId(targetMode == 2 ? body.getAppId() : null);
+        channel.setMemberRoles(targetMode == 2
+                ? String.join(",", body.getMemberRoles()) : null);
         channel.setEnvId(body.getEnvId());
         if (sendMode == 1) {
             if (StrUtil.isBlank(body.getWebhook()) && existing == null) {
@@ -74,7 +86,7 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
                     : existing == null ? null : existing.getSecretCipher());
             channel.setConfigCipher(existing == null ? null : existing.getConfigCipher());
         } else {
-            if (StrUtil.isBlank(body.getTargetUser())) {
+            if (targetMode == 1 && StrUtil.isBlank(body.getTargetUser())) {
                 throw new ServiceException("应用消息接收人不能为空");
             }
             if ((body.getConfig() == null || body.getConfig().isEmpty()) && existing == null) {
@@ -121,6 +133,10 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         vo.setSecretConfigured(StrUtil.isNotBlank(channel.getSecretCipher()));
         vo.setConfigConfigured(StrUtil.isNotBlank(channel.getConfigCipher()));
         vo.setTargetUser(channel.getTargetUser());
+        vo.setTargetMode(channel.getTargetMode());
+        vo.setAppId(channel.getAppId());
+        vo.setMemberRoles(StrUtil.isBlank(channel.getMemberRoles()) ? List.of()
+                : Arrays.stream(channel.getMemberRoles().split(",")).filter(StrUtil::isNotBlank).toList());
         vo.setEnvId(channel.getEnvId());
         if (channel.getEnvId() != null) {
             var env = envMapper.selectById(channel.getEnvId());

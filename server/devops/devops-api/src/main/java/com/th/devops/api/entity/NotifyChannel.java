@@ -51,6 +51,21 @@ public class NotifyChannel extends BaseEntity {
     private String targetUser;
 
     /**
+     * 接收人来源 1=手动填写 2=按应用成员角色解析
+     */
+    private Integer targetMode;
+
+    /**
+     * 应用id，target_mode=2 时必填
+     */
+    private Long appId;
+
+    /**
+     * 应用成员角色编码，逗号分隔
+     */
+    private String memberRoles;
+
+    /**
      * 环境id，空表示全局
      */
     private Long envId;

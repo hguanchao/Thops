@@ -41,6 +41,15 @@ public class NotifyChannelDTO {
     @Schema(description = "接收人，企微|分隔，钉钉逗号分隔")
     private String targetUser;
 
+    @Schema(description = "接收人来源 1=手动填写 2=按应用成员角色解析")
+    private Integer targetMode;
+
+    @Schema(description = "应用id，按成员选人时必填")
+    private Long appId;
+
+    @Schema(description = "应用成员角色编码，逗号分隔 OWNER/DEV/RELEASE")
+    private List<String> memberRoles;
+
     @Schema(description = "环境id，空表示全局")
     private Long envId;
 

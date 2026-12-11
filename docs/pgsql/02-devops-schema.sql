@@ -865,6 +865,9 @@ CREATE TABLE IF NOT EXISTS dev_notify_channel (
     secret_cipher  text,
     config_cipher  text,
     target_user    varchar(1024),
+    target_mode    smallint     NOT NULL DEFAULT 1,
+    app_id         bigint,
+    member_roles   varchar(64),
     env_id         bigint,
     event_codes    varchar(255),
     enabled        smallint     NOT NULL DEFAULT 1,
@@ -879,6 +882,9 @@ CREATE TABLE IF NOT EXISTS dev_notify_channel (
 ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS send_mode smallint NOT NULL DEFAULT 1;
 ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS config_cipher text;
 ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS target_user varchar(1024);
+ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS target_mode smallint NOT NULL DEFAULT 1;
+ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS app_id bigint;
+ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS member_roles varchar(64);
 ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS env_id bigint;
 COMMENT ON TABLE dev_notify_channel IS '通知渠道表';
 COMMENT ON COLUMN dev_notify_channel.id IS '主键id';
@@ -888,6 +894,9 @@ COMMENT ON COLUMN dev_notify_channel.send_mode IS '发送方式 1=群机器人 2
 COMMENT ON COLUMN dev_notify_channel.webhook_cipher IS 'webhook 地址的 AES-GCM 密文';
 COMMENT ON COLUMN dev_notify_channel.config_cipher IS '应用消息/工作通知配置的 AES-GCM 密文 JSON';
 COMMENT ON COLUMN dev_notify_channel.target_user IS '接收人，企微用|分隔，钉钉用逗号分隔';
+COMMENT ON COLUMN dev_notify_channel.target_mode IS '接收人来源 1=手动填写 2=按应用成员角色解析';
+COMMENT ON COLUMN dev_notify_channel.app_id IS '应用id，target_mode=2 时必填';
+COMMENT ON COLUMN dev_notify_channel.member_roles IS '应用成员角色编码，逗号分隔 OWNER/DEV/RELEASE';
 COMMENT ON COLUMN dev_notify_channel.env_id IS '环境id，空表示全局渠道';
 COMMENT ON COLUMN dev_notify_channel.secret_cipher IS '签名密钥的 AES-GCM 密文';
 COMMENT ON COLUMN dev_notify_channel.event_codes IS '订阅事件编码，逗号分隔，空表示全部';

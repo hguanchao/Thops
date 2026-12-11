@@ -30,6 +30,7 @@ public class NotifySender {
     private final CipherTemplate cipherTemplate;
     private final WecomClient wecomClient;
     private final DingTalkClient dingTalkClient;
+    private final NotifyTargetResolver targetResolver;
 
     /**
      * 发送一次并写记录
@@ -57,10 +58,11 @@ public class NotifySender {
                 sendApproval(channel, message);
             } else if (Integer.valueOf(2).equals(channel.getSendMode())) {
                 Map<String, String> config = appConfig(channel);
+                String target = targetResolver.resolve(channel);
                 if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
-                    wecomClient.sendAppMarkdown(config, channel.getTargetUser(), message.getContent());
+                    wecomClient.sendAppMarkdown(config, target, message.getContent());
                 } else {
-                    dingTalkClient.sendWorkNoticeMarkdown(config, channel.getTargetUser(),
+                    dingTalkClient.sendWorkNoticeMarkdown(config, target,
                             message.getTitle(), message.getContent());
                 }
             } else {
@@ -93,9 +95,11 @@ public class NotifySender {
 
     private void sendApproval(NotifyChannel channel, NotifyMessage message) {
         boolean appMode = Integer.valueOf(2).equals(channel.getSendMode());
+        String target = targetResolver.resolve(channel);
         if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
             if (appMode) {
-                wecomClient.sendAppMarkdown(appConfig(channel), channel.getTargetUser(), message.getContent());
+                wecomClient.sendAppApprovalCard(appConfig(channel), target, message.getTitle(),
+                        message.getContent(), message.getWecomApproveUrl(), message.getWecomRejectUrl());
             } else {
                 wecomClient.sendMarkdown(cipherTemplate.decrypt(channel.getWebhookCipher()),
                         cipherTemplate.decrypt(channel.getSecretCipher()), message.getContent());
@@ -107,7 +111,7 @@ public class NotifySender {
                 Map.of("title", "同意", "actionURL", message.getDingApproveUrl() == null ? "" : message.getDingApproveUrl()),
                 Map.of("title", "拒绝", "actionURL", message.getDingRejectUrl() == null ? "" : message.getDingRejectUrl()));
         if (appMode) {
-            dingTalkClient.sendWorkNoticeActionCard(appConfig(channel), channel.getTargetUser(),
+            dingTalkClient.sendWorkNoticeActionCard(appConfig(channel), target,
                     message.getTitle(), text, buttons);
         } else {
             dingTalkClient.sendActionCard(cipherTemplate.decrypt(channel.getWebhookCipher()),

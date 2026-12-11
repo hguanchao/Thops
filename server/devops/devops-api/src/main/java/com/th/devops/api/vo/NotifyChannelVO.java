@@ -37,6 +37,15 @@ public class NotifyChannelVO {
     @Schema(description = "接收人")
     private String targetUser;
 
+    @Schema(description = "接收人来源 1=手动填写 2=按应用成员角色解析")
+    private Integer targetMode;
+
+    @Schema(description = "应用id")
+    private Long appId;
+
+    @Schema(description = "应用成员角色编码")
+    private List<String> memberRoles;
+
     @Schema(description = "环境id")
     private Long envId;
 

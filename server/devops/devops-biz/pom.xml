@@ -39,6 +39,11 @@
             <version>${revision}</version>
         </dependency>
         <dependency>
+            <groupId>com.th</groupId>
+            <artifactId>system-api</artifactId>
+            <version>${revision}</version>
+        </dependency>
+        <dependency>
             <groupId>net.javacrumbs.shedlock</groupId>
             <artifactId>shedlock-spring</artifactId>
         </dependency>
