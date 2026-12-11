@@ -60,6 +60,42 @@ public class WecomClient {
         check(response);
     }
 
+    /**
+     * 应用消息发送审批模板卡片（带同意/拒绝按钮）
+     *
+     * @param config       corpId/corpSecret/agentId
+     * @param targetUser   接收人，| 分隔
+     * @param title        卡片标题
+     * @param content      卡片内容
+     * @param approveUrl   同意回调地址
+     * @param rejectUrl    拒绝回调地址
+     */
+    public void sendAppApprovalCard(Map<String, String> config, String targetUser, String title,
+                                    String content, String approveUrl, String rejectUrl) {
+        if (StrUtil.isBlank(config.get("agentId"))) {
+            throw new IllegalStateException("企微应用消息缺少 agentId");
+        }
+        String token = accessToken(config.get("corpId"), config.get("corpSecret"));
+        String url = "https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=" + urlEncode(token);
+        Map<String, Object> card = new java.util.LinkedHashMap<>();
+        card.put("card_type", "text_notice");
+        card.put("main_title", Map.of("title", title, "desc", StrUtil.toStr(content).replace("### ", "")));
+        card.put("sub_title_text", "请及时处理审批");
+        card.put("button_list", java.util.List.of(
+                Map.of("type", 1, "url", StrUtil.isBlank(approveUrl) ? "" : approveUrl,
+                        "text", "同意", "style", 1),
+                Map.of("type", 1, "url", StrUtil.isBlank(rejectUrl) ? "" : rejectUrl,
+                        "text", "拒绝", "style", 2)));
+        Map<String, Object> body = Map.of(
+                "touser", StrUtil.toStr(targetUser).replace(",", "|"),
+                "msgtype", "template_card",
+                "agentid", Integer.valueOf(config.get("agentId")),
+                "template_card", card);
+        String response = client.post().uri(url).contentType(MediaType.APPLICATION_JSON)
+                .body(body).retrieve().body(String.class);
+        check(response);
+    }
+
     private String accessToken(String corpId, String corpSecret) {
         if (StrUtil.isBlank(corpId) || StrUtil.isBlank(corpSecret)) {
             throw new IllegalStateException("企微应用消息缺少 corpId 或 corpSecret");

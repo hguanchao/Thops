@@ -65,6 +65,7 @@ public class ApprovalServiceImpl implements IApprovalService {
     private final AuditService auditService;
     private final DevopsProperties properties;
     private final com.th.devops.biz.mapper.EnvMapper envMapper;
+    private final com.th.system.api.feign.ISystemFeign systemFeign;
 
     @Override
     public void createForRelease(Release release, Env env) {
@@ -268,8 +269,20 @@ public class ApprovalServiceImpl implements IApprovalService {
             return null;
         }
         ApproverConfig config = configs.get(level - 1);
-        if ("USER".equalsIgnoreCase(config.getType()) && CollUtil.isNotEmpty(config.getIds())) {
+        if (CollUtil.isEmpty(config.getIds())) {
+            return null;
+        }
+        if ("USER".equalsIgnoreCase(config.getType())) {
             return config.getIds().get(0);
+        }
+        if ("ROLE".equalsIgnoreCase(config.getType())) {
+            try {
+                List<Long> userIds = systemFeign.listUserIdsByRoles(config.getIds());
+                return CollUtil.isEmpty(userIds) ? null : userIds.get(0);
+            } catch (Exception e) {
+                log.warn("Resolve role approver identity failed, roleIds={}", config.getIds(), e);
+                return null;
+            }
         }
         return null;
     }
