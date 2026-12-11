@@ -90,6 +90,11 @@ public class EnvServiceImpl extends ServiceImpl<EnvMapper, Env> implements IEnvS
         if (ObjUtil.isNotEmpty(body.getId()) && existing == null) {
             throw new ServiceException("环境不存在");
         }
+        // 存量生产环境降级为开发/预发会绕过生产强制审批，必须限平台管理员
+        if (existing != null && EnvTypeEnum.PROD.getCode().equals(existing.getType())
+                && type != EnvTypeEnum.PROD && !hasProdPolicy()) {
+            throw new AuthException(HttpStatus.FORBIDDEN, "生产环境变更类型需平台管理员权限");
+        }
         Integer requireApproval = body.getRequireApproval();
         if (type == EnvTypeEnum.PROD) {
             // 生产环境默认强制审批；只有持有 thops:env:prod-policy 的平台管理员可关闭
