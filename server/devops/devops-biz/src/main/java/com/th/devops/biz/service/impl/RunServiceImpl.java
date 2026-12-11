@@ -32,6 +32,7 @@ import com.th.devops.api.entity.RunTask;
 import com.th.devops.api.enums.AppStatusEnum;
 import com.th.devops.api.enums.ApprovalStatusEnum;
 import com.th.devops.api.enums.ApprovalTypeEnum;
+import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.ExecutorTypeEnum;
 import com.th.devops.api.enums.RunStatusEnum;
 import com.th.devops.api.enums.StageStatusEnum;
@@ -210,6 +211,9 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         PipelineDefinition definition = versionDefinition.definition();
         Long platformEnvId = firstPlatformEnvId(definition);
         Long effectiveEnvId = envId == null ? platformEnvId : envId;
+        // 手动触发选择的环境覆盖 DSL 中非生产阶段的环境，避免选环境与执行环境不一致
+        Env selectedEnv = envId == null ? null : envMapper.selectById(envId);
+        definition = applyManualEnv(definition, envId, triggerType, selectedEnv);
         for (Long stageEnvId : platformEnvIds(definition)) {
             Env env = envMapper.selectById(stageEnvId);
             if (env == null) {
@@ -668,6 +672,29 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
                 .filter(ObjUtil::isNotEmpty)
                 .distinct()
                 .toList();
+    }
+
+    /**
+     * 手动触发时用所选环境覆盖非生产部署/集成测试阶段的绑定环境，
+     * 生产环境不覆盖以免把非生产阶段绑到生产。返回副本，不污染流水线定义缓存。
+     */
+    static PipelineDefinition applyManualEnv(PipelineDefinition definition, Long envId, Integer triggerType, Env env) {
+        if (envId == null || !TriggerTypeEnum.MANUAL.getCode().equals(triggerType)
+                || definition == null || definition.getStages() == null || definition.getStages().isEmpty()
+                || env == null || EnvTypeEnum.PROD.getCode().equals(env.getType())) {
+            return definition;
+        }
+        PipelineDefinition result = BeanUtil.copy(definition, PipelineDefinition.class);
+        List<StageDef> stages = definition.getStages().stream().map(stage -> {
+            StageDef copy = BeanUtil.copy(stage, StageDef.class);
+            if (StageTypeEnum.DEPLOY_NON_PROD.getCode().equals(copy.getType())
+                    || StageTypeEnum.INTEGRATION_TEST.getCode().equals(copy.getType())) {
+                copy.setEnvId(envId);
+            }
+            return copy;
+        }).toList();
+        result.setStages(stages);
+        return result;
     }
 
     private PipelineDefinition parseDefinition(String json) {
