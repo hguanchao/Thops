@@ -1,0 +1,178 @@
+package com.th.devops.biz.git;
+
+import com.th.common.core.utils.CryptoUtil;
+import com.th.common.core.utils.JsonUtil;
+import com.th.devops.api.enums.RepoTypeEnum;
+import com.th.devops.api.enums.TriggerTypeEnum;
+import com.th.devops.api.vo.CommitVO;
+import com.th.devops.biz.config.DevopsProperties;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * GitLab 实现
+ */
+@Component
+public class GitLabProvider extends AbstractGitProvider {
+
+    public GitLabProvider(DevopsProperties properties) {
+        super(properties);
+    }
+
+    @Override
+    public RepoTypeEnum type() {
+        return RepoTypeEnum.GITLAB;
+    }
+
+    @Override
+    protected Map<String, String> authHeaders(String token) {
+        return Map.of("PRIVATE-TOKEN", token);
+    }
+
+    @Override
+    public String testConnection(String repoUrl, String token) {
+        GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+        JsonNode node = getJson(address.apiBase(3) + "/projects/" + projectId(address), headers(token));
+        return text(node, "default_branch");
+    }
+
+    @Override
+    public List<String> listBranches(String repoUrl, String token) {
+        GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+        JsonNode node = getJson(address.apiBase(3) + "/projects/" + projectId(address)
+                + "/repository/branches?per_page=100", headers(token));
+        List<String> branches = new ArrayList<>();
+        if (node != null && node.isArray()) {
+            for (JsonNode item : node) {
+                String name = text(item, "name");
+                if (name != null) {
+                    branches.add(name);
+                }
+            }
+        }
+        return branches;
+    }
+
+    @Override
+    public List<CommitVO> listCommits(String repoUrl, String token, String branch, int limit) {
+        GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+        String url = address.apiBase(3) + "/projects/" + projectId(address)
+                + "/repository/commits?per_page=" + limit + "&ref_name=" + branch;
+        JsonNode node = getJson(url, headers(token));
+        List<CommitVO> commits = new ArrayList<>();
+        if (node != null && node.isArray()) {
+            for (JsonNode item : node) {
+                CommitVO vo = new CommitVO();
+                vo.setSha(text(item, "id"));
+                vo.setAuthor(text(item, "author_name"));
+                vo.setDate(text(item, "authored_date"));
+                vo.setMessage(text(item, "message"));
+                commits.add(vo);
+            }
+        }
+        return commits;
+    }
+
+    @Override
+    public WebhookEvent parseWebhook(Map<String, String> headers, String body) {
+        JsonNode root = JsonUtil.readTree(body);
+        String eventName = headers.get("x-gitlab-event");
+        if (eventName == null) {
+            return null;
+        }
+        WebhookEvent event = new WebhookEvent();
+        event.setEvent(eventName);
+        event.setDeliveryId(delivery(headers, body));
+        switch (eventName) {
+            case "Push Hook" -> {
+                event.setTriggerType(TriggerTypeEnum.PUSH.getCode());
+                event.setBranch(stripRef(text(root, "ref")));
+                event.setCommitSha(text(root, "after"));
+                JsonNode commits = root.path("commits");
+                if (commits.isArray() && !commits.isEmpty()) {
+                    JsonNode first = commits.get(0);
+                    event.setCommitMessage(text(first, "message"));
+                    event.setAuthor(nestedText(first, "author", "name"));
+                }
+                event.setAuthor(event.getAuthor() != null ? event.getAuthor() : text(root, "user_username"));
+                collectPaths(root, event.getChangedPaths());
+            }
+            case "Merge Request Hook" -> {
+                event.setTriggerType(TriggerTypeEnum.MR.getCode());
+                JsonNode attrs = root.path("object_attributes");
+                event.setBranch(text(attrs, "source_branch"));
+                event.setCommitSha(nestedText(attrs, "last_commit", "id"));
+                event.setCommitMessage(text(attrs, "title"));
+                event.setAuthor(nestedText(root, "user", "username"));
+            }
+            case "Tag Push Hook" -> {
+                event.setTriggerType(TriggerTypeEnum.TAG.getCode());
+                String ref = stripRef(text(root, "ref"));
+                event.setTag(ref);
+                event.setBranch(ref);
+                event.setCommitSha(text(root, "after"));
+                event.setAuthor(text(root, "user_name"));
+            }
+            default -> {
+                return null;
+            }
+        }
+        return event;
+    }
+
+    @Override
+    public boolean verifyWebhook(String secret, Map<String, String> headers, String body) {
+        String token = headers.get("x-gitlab-token");
+        return token != null && CryptoUtil.signatureEquals(token, secret);
+    }
+
+    private String projectId(GitRepoAddress address) {
+        return URLEncoder.encode(address.repoPath(), StandardCharsets.UTF_8);
+    }
+
+    private String stripRef(String ref) {
+        if (ref == null) {
+            return null;
+        }
+        if (ref.startsWith("refs/heads/")) {
+            return ref.substring("refs/heads/".length());
+        }
+        if (ref.startsWith("refs/tags/")) {
+            return ref.substring("refs/tags/".length());
+        }
+        return ref;
+    }
+
+    private String delivery(Map<String, String> headers, String body) {
+        String delivery = headers.get("x-gitlab-event-uuid");
+        if (delivery == null) {
+            delivery = headers.get("x-gitlab-webhook-uuid");
+        }
+        return delivery != null ? delivery : CryptoUtil.sha256Hex(body);
+    }
+
+    private void collectPaths(JsonNode root, List<String> paths) {
+        JsonNode commits = root.path("commits");
+        if (!commits.isArray()) {
+            return;
+        }
+        for (JsonNode commit : commits) {
+            for (String key : List.of("added", "modified", "removed")) {
+                JsonNode files = commit.path(key);
+                if (files.isArray()) {
+                    for (JsonNode file : files) {
+                        if (file.isString()) {
+                            paths.add(file.stringValue());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

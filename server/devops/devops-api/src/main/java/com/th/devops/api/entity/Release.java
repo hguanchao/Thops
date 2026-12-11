@@ -1,0 +1,61 @@
+package com.th.devops.api.entity;
+
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.th.common.jdbc.base.BaseEntity;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+
+import java.util.Date;
+
+/**
+ * 发布单
+ */
+@Data
+@TableName("dev_release")
+@EqualsAndHashCode(callSuper = true)
+public class Release extends BaseEntity {
+
+    @TableId
+    private Long id;
+
+    private Long appId;
+
+    private Long envId;
+
+    private Long artifactId;
+
+    /**
+     * 类型，见 ReleaseTypeEnum
+     */
+    private Integer type;
+
+    /**
+     * 状态，见 ReleaseStatusEnum
+     */
+    private Integer status;
+
+    /**
+     * 策略，见 ReleaseStrategyEnum
+     */
+    private Integer strategy;
+
+    private String changeDesc;
+
+    private Long operator;
+
+    /**
+     * 部署参数快照
+     */
+    private String deployParams;
+
+    private Long rollbackFrom;
+
+    private Date startedAt;
+
+    private Date finishedAt;
+
+    private Integer duration;
+
+    private String errorMsg;
+}

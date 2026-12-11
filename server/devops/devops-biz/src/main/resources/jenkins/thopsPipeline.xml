@@ -1,0 +1,73 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<flow-definition plugin="workflow-job">
+  <description>Thops {{APP_CODE}} / {{PIPELINE_CODE}}</description>
+  <keepDependencies>false</keepDependencies>
+  <properties>
+    <hudson.model.ParametersDefinitionProperty>
+      <parameterDefinitions>
+        <hudson.model.StringParameterDefinition>
+          <name>RUN_ID</name>
+          <description>Thops 运行id</description>
+          <defaultValue/>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>STAGE_KEY</name>
+          <description>阶段标识</description>
+          <defaultValue/>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>APP_CODE</name>
+          <description>应用编码</description>
+          <defaultValue>{{APP_CODE}}</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>PIPELINE_CODE</name>
+          <description>流水线编码</description>
+          <defaultValue>{{PIPELINE_CODE}}</defaultValue>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>BRANCH</name>
+          <description>分支</description>
+          <defaultValue/>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>COMMIT_SHA</name>
+          <description>提交SHA</description>
+          <defaultValue/>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.TextParameterDefinition>
+          <name>TASKS</name>
+          <description>任务参数 JSON</description>
+          <defaultValue>[]</defaultValue>
+        </hudson.model.TextParameterDefinition>
+        <hudson.model.StringParameterDefinition>
+          <name>CALLBACK_URL</name>
+          <description>平台阶段回调地址</description>
+          <defaultValue/>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+      </parameterDefinitions>
+    </hudson.model.ParametersDefinitionProperty>
+  </properties>
+  <definition class="org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition" plugin="workflow-cps">
+    <script>@Library('thops-shared-library') _
+thopsPipeline(
+  runId: params.RUN_ID,
+  stageKey: params.STAGE_KEY,
+  appCode: params.APP_CODE,
+  pipelineCode: params.PIPELINE_CODE,
+  branch: params.BRANCH,
+  commitSha: params.COMMIT_SHA,
+  tasksJson: params.TASKS,
+  callbackUrl: params.CALLBACK_URL
+)</script>
+    <sandbox>true</sandbox>
+  </definition>
+  <disabled>false</disabled>
+</flow-definition>

@@ -1,0 +1,471 @@
+package com.th.devops.biz.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.th.common.core.exception.ServiceException;
+import com.th.common.core.utils.BeanUtil;
+import com.th.common.core.utils.CollUtil;
+import com.th.common.core.utils.JsonUtil;
+import com.th.common.core.utils.ObjUtil;
+import com.th.common.core.utils.StrUtil;
+import com.th.common.security.utils.AuthUtil;
+import com.th.devops.api.dto.ApprovalHandleDTO;
+import com.th.devops.api.dto.ReleaseSubmitDTO;
+import com.th.devops.api.dto.query.ReleaseQuery;
+import com.th.devops.api.entity.App;
+import com.th.devops.api.entity.AppEnv;
+import com.th.devops.api.entity.Approval;
+import com.th.devops.api.entity.Artifact;
+import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.GateResult;
+import com.th.devops.api.entity.Release;
+import com.th.devops.api.entity.ReleaseStage;
+import com.th.devops.api.enums.ApprovalStatusEnum;
+import com.th.devops.api.enums.ApprovalTypeEnum;
+import com.th.devops.api.enums.EnvTypeEnum;
+import com.th.devops.api.enums.GateMetricEnum;
+import com.th.devops.api.enums.NotifyEventEnum;
+import com.th.devops.api.enums.ReleaseStatusEnum;
+import com.th.devops.api.enums.ReleaseTypeEnum;
+import com.th.devops.api.enums.StageStatusEnum;
+import com.th.devops.api.vo.ApprovalVO;
+import com.th.devops.api.vo.ArtifactVO;
+import com.th.devops.api.vo.GateResultVO;
+import com.th.devops.api.vo.ReleaseDetailVO;
+import com.th.devops.api.vo.ReleaseStageVO;
+import com.th.devops.api.vo.ReleaseVO;
+import com.th.devops.biz.approval.ApprovalResolvedEvent;
+import com.th.devops.biz.constant.DevopsError;
+import com.th.devops.biz.mapper.AppEnvMapper;
+import com.th.devops.biz.mapper.AppMapper;
+import com.th.devops.biz.mapper.ApprovalMapper;
+import com.th.devops.biz.mapper.ArtifactMapper;
+import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.GateResultMapper;
+import com.th.devops.biz.mapper.ReleaseMapper;
+import com.th.devops.biz.mapper.ReleaseStageMapper;
+import com.th.devops.biz.release.ReleaseOrchestrator;
+import com.th.devops.biz.service.IApprovalService;
+import com.th.devops.biz.service.IGateService;
+import com.th.devops.biz.service.INotifyService;
+import com.th.devops.biz.service.IReleaseService;
+import com.th.devops.biz.util.CallbackTimeUtil;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * 发布服务实现
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ReleaseServiceImpl implements IReleaseService {
+
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+
+    private final ReleaseMapper releaseMapper;
+    private final ReleaseStageMapper releaseStageMapper;
+    private final AppMapper appMapper;
+    private final EnvMapper envMapper;
+    private final AppEnvMapper appEnvMapper;
+    private final ArtifactMapper artifactMapper;
+    private final ApprovalMapper approvalMapper;
+    private final GateResultMapper gateResultMapper;
+    private final IGateService gateService;
+    private final IApprovalService approvalService;
+    private final ReleaseOrchestrator orchestrator;
+    private final INotifyService notifyService;
+    private final com.th.devops.biz.config.DevopsProperties properties;
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long submit(ReleaseSubmitDTO body) {
+        App app = appMapper.selectById(body.getAppId());
+        if (app == null) {
+            throw new ServiceException("应用不存在");
+        }
+        Env env = envMapper.selectById(body.getEnvId());
+        if (env == null) {
+            throw new ServiceException("环境不存在");
+        }
+        Artifact artifact = artifactMapper.selectById(body.getArtifactId());
+        if (artifact == null || !app.getId().equals(artifact.getAppId())) {
+            throw new ServiceException("制品不属于该应用");
+        }
+        AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
+                .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, env.getId()));
+        if (appEnv == null) {
+            throw new ServiceException("应用未绑定该环境或未配置部署目标");
+        }
+        checkWindow(env);
+        Release release = new Release();
+        release.setAppId(app.getId());
+        release.setEnvId(env.getId());
+        release.setArtifactId(artifact.getId());
+        release.setType(ReleaseTypeEnum.RELEASE.getCode());
+        release.setStatus(ReleaseStatusEnum.APPROVED.getCode());
+        release.setStrategy(body.getStrategy() == null ? 1 : body.getStrategy());
+        release.setChangeDesc(body.getChangeDesc());
+        release.setOperator(AuthUtil.getUserId());
+        release.setDeployParams(appEnv.getDeployParams());
+        releaseMapper.insert(release);
+        createStages(release, env);
+        // 生产发布必须有 staging 通过的门禁结果
+        boolean gateFailed = false;
+        String gateError = null;
+        if (EnvTypeEnum.PROD.getCode().equals(env.getType())
+                && !gateService.hasPassedStagingGate(app.getId(), artifact.getId())) {
+            gateFailed = true;
+            gateError = "staging 环境尚无通过的门禁记录";
+        }
+        List<GateResult> gateResults = gateService.evaluateRelease(release, env);
+        if (gateResults.stream().anyMatch(item -> item.getPassed() != null && item.getPassed() == 0)) {
+            gateFailed = true;
+            gateError = "发布门禁指标未达标";
+        }
+        boolean requireApproval = env.getRequireApproval() != null && env.getRequireApproval() == 1;
+        if (gateFailed) {
+            release.setStatus(ReleaseStatusEnum.REJECTED.getCode());
+            release.setErrorMsg(gateError);
+            releaseMapper.updateById(release);
+            updateStageStatus(release.getId(), "approval", StageStatusEnum.FAILED, gateError);
+            return release.getId();
+        }
+        if (requireApproval) {
+            release.setStatus(ReleaseStatusEnum.PENDING_APPROVAL.getCode());
+            releaseMapper.updateById(release);
+            updateStageStatus(release.getId(), "approval", StageStatusEnum.RUNNING, null);
+            approvalService.createForRelease(release, env);
+        } else {
+            updateStageStatus(release.getId(), "approval", StageStatusEnum.SKIPPED, null);
+            startAfterCommit(release.getId());
+        }
+        return release.getId();
+    }
+
+    @Override
+    public boolean approve(Long approvalId, String comment) {
+        ApprovalHandleDTO dto = new ApprovalHandleDTO();
+        dto.setId(approvalId);
+        dto.setAction("approve");
+        dto.setComment(comment);
+        return approvalService.handle(dto).success();
+    }
+
+    @Override
+    public boolean reject(Long approvalId, String comment) {
+        ApprovalHandleDTO dto = new ApprovalHandleDTO();
+        dto.setId(approvalId);
+        dto.setAction("reject");
+        dto.setComment(comment);
+        return approvalService.handle(dto).success();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long rollback(Long releaseId, String comment) {
+        Release current = releaseMapper.selectById(releaseId);
+        if (current == null) {
+            throw new ServiceException("发布单不存在");
+        }
+        Release previous = releaseMapper.selectList(Wrappers.<Release>lambdaQuery()
+                        .eq(Release::getAppId, current.getAppId())
+                        .eq(Release::getEnvId, current.getEnvId())
+                        .eq(Release::getStatus, ReleaseStatusEnum.DEPLOYED.getCode())
+                        .ne(Release::getId, current.getId())
+                        .lt(Release::getCreateTime, current.getCreateTime())
+                        .orderByDesc(Release::getCreateTime))
+                .stream().findFirst().orElse(null);
+        if (previous == null) {
+            throw new ServiceException("未找到该环境上一成功版本，无法回滚");
+        }
+        Env env = envMapper.selectById(current.getEnvId());
+        Release release = new Release();
+        release.setAppId(current.getAppId());
+        release.setEnvId(current.getEnvId());
+        release.setArtifactId(previous.getArtifactId());
+        release.setType(ReleaseTypeEnum.ROLLBACK.getCode());
+        release.setStatus(ReleaseStatusEnum.APPROVED.getCode());
+        release.setStrategy(previous.getStrategy());
+        release.setChangeDesc(StrUtil.isBlank(comment) ? "回滚到 " + previous.getId() : comment);
+        release.setOperator(AuthUtil.getUserId());
+        release.setDeployParams(previous.getDeployParams());
+        release.setRollbackFrom(current.getId());
+        releaseMapper.insert(release);
+        createStages(release, env);
+        updateStageStatus(release.getId(), "approval", StageStatusEnum.SKIPPED, null);
+        current.setStatus(ReleaseStatusEnum.ROLLED_BACK.getCode());
+        releaseMapper.updateById(current);
+        startAfterCommit(release.getId());
+        return release.getId();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public boolean cancel(Long releaseId) {
+        Release release = releaseMapper.selectById(releaseId);
+        if (release == null) {
+            throw new ServiceException("发布单不存在");
+        }
+        if (ReleaseStatusEnum.DEPLOYED.getCode().equals(release.getStatus())) {
+            throw new ServiceException("已部署的发布请使用回滚");
+        }
+        release.setStatus(ReleaseStatusEnum.CANCELED.getCode());
+        releaseMapper.updateById(release);
+        releaseStageMapper.update(null, Wrappers.<ReleaseStage>lambdaUpdate()
+                .eq(ReleaseStage::getReleaseId, releaseId)
+                .in(ReleaseStage::getStatus, StageStatusEnum.PENDING.getCode(), StageStatusEnum.RUNNING.getCode())
+                .set(ReleaseStage::getStatus, StageStatusEnum.CANCELED.getCode())
+                .set(ReleaseStage::getFinishedAt, new Date()));
+        return true;
+    }
+
+    @Override
+    public IPage<ReleaseVO> pageList(ReleaseQuery body) {
+        IPage<Release> page = releaseMapper.selectPage(
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(body.getCurrent(), body.getSize()),
+                Wrappers.<Release>lambdaQuery()
+                        .eq(ObjUtil.isNotEmpty(body.getAppId()), Release::getAppId, body.getAppId())
+                        .eq(ObjUtil.isNotEmpty(body.getEnvId()), Release::getEnvId, body.getEnvId())
+                        .eq(ObjUtil.isNotEmpty(body.getStatus()), Release::getStatus, body.getStatus())
+                        .eq(ObjUtil.isNotEmpty(body.getType()), Release::getType, body.getType())
+                        .ge(StrUtil.isNotBlank(body.getStartTime()), Release::getCreateTime,
+                                CallbackTimeUtil.parse(body.getStartTime()))
+                        .le(StrUtil.isNotBlank(body.getEndTime()), Release::getCreateTime,
+                                CallbackTimeUtil.parse(body.getEndTime()))
+                        .orderByDesc(Release::getCreateTime));
+        IPage<ReleaseVO> result = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(
+                page.getCurrent(), page.getSize(), page.getTotal());
+        if (CollUtil.isEmpty(page.getRecords())) {
+            result.setRecords(List.of());
+            return result;
+        }
+        Map<Long, App> apps = appMapper.selectBatchIds(page.getRecords().stream()
+                        .map(Release::getAppId).distinct().toList())
+                .stream().collect(Collectors.toMap(App::getId, Function.identity()));
+        Map<Long, Env> envs = envMapper.selectBatchIds(page.getRecords().stream()
+                        .map(Release::getEnvId).distinct().toList())
+                .stream().collect(Collectors.toMap(Env::getId, Function.identity()));
+        Map<Long, Artifact> artifacts = artifactMapper.selectBatchIds(page.getRecords().stream()
+                        .map(Release::getArtifactId).distinct().toList())
+                .stream().collect(Collectors.toMap(Artifact::getId, Function.identity()));
+        result.setRecords(page.getRecords().stream().map(item -> toVO(item, apps, envs, artifacts)).toList());
+        return result;
+    }
+
+    @Override
+    public ReleaseDetailVO detail(Long id) {
+        Release release = releaseMapper.selectById(id);
+        if (release == null) {
+            throw new ServiceException("发布单不存在");
+        }
+        ReleaseDetailVO vo = BeanUtil.copy(release, ReleaseDetailVO.class);
+        App app = appMapper.selectById(release.getAppId());
+        if (app != null) {
+            vo.setAppCode(app.getCode());
+            vo.setAppName(app.getName());
+        }
+        Env env = envMapper.selectById(release.getEnvId());
+        if (env != null) {
+            vo.setEnvCode(env.getCode());
+            vo.setEnvName(env.getName());
+        }
+        Artifact artifact = artifactMapper.selectById(release.getArtifactId());
+        if (artifact != null) {
+            vo.setArtifactTag(artifact.getTag());
+            vo.setArtifact(BeanUtil.copy(artifact, ArtifactVO.class));
+        }
+        List<ReleaseStage> stages = releaseStageMapper.selectList(Wrappers.<ReleaseStage>lambdaQuery()
+                .eq(ReleaseStage::getReleaseId, id).orderByAsc(ReleaseStage::getOrderNum));
+        vo.setStages(stages.stream().map(item -> BeanUtil.copy(item, ReleaseStageVO.class)).toList());
+        vo.setApprovals(approvalMapper.selectList(Wrappers.<Approval>lambdaQuery()
+                        .eq(Approval::getReleaseId, id).orderByAsc(Approval::getLevel))
+                .stream().map(this::toApprovalVO).toList());
+        vo.setGates(gateResultMapper.selectList(Wrappers.<GateResult>lambdaQuery()
+                        .eq(GateResult::getReleaseId, id).orderByAsc(GateResult::getCreateTime))
+                .stream().map(this::toGateVO).toList());
+        Release rollbackTo = releaseMapper.selectOne(Wrappers.<Release>lambdaQuery()
+                .eq(Release::getRollbackFrom, id).orderByDesc(Release::getCreateTime).last("limit 1"));
+        if (rollbackTo != null) {
+            vo.setRollbackTo(rollbackTo.getId());
+        }
+        return vo;
+    }
+
+    @Override
+    public void startExecution(Long releaseId) {
+        orchestrator.start(releaseId);
+    }
+
+    /**
+     * 审批结果驱动发布状态
+     *
+     * @param event 审批事件
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onApprovalResolved(ApprovalResolvedEvent event) {
+        if (event.releaseId() == null) {
+            return;
+        }
+        Release release = releaseMapper.selectById(event.releaseId());
+        if (release == null) {
+            return;
+        }
+        if (ApprovalTypeEnum.EXEMPT.getCode().equals(event.type())) {
+            if (ApprovalStatusEnum.APPROVED.equals(event.status())) {
+                gateService.grantExempt(release.getId(), event.metric());
+                release.setErrorMsg(null);
+                Env env = envMapper.selectById(release.getEnvId());
+                if (env != null && env.getRequireApproval() != null && env.getRequireApproval() == 1) {
+                    release.setStatus(ReleaseStatusEnum.PENDING_APPROVAL.getCode());
+                    releaseMapper.updateById(release);
+                    updateStageStatus(release.getId(), "approval", StageStatusEnum.RUNNING, null);
+                    approvalService.createForRelease(release, env);
+                } else {
+                    release.setStatus(ReleaseStatusEnum.APPROVED.getCode());
+                    releaseMapper.updateById(release);
+                    updateStageStatus(release.getId(), "approval", StageStatusEnum.SKIPPED, null);
+                    startExecution(release.getId());
+                }
+            }
+            return;
+        }
+        if (!ApprovalTypeEnum.RELEASE.getCode().equals(event.type())) {
+            return;
+        }
+        if (ApprovalStatusEnum.APPROVED.equals(event.status())) {
+            release.setStatus(ReleaseStatusEnum.APPROVED.getCode());
+            releaseMapper.updateById(release);
+            updateStageStatus(release.getId(), "approval", StageStatusEnum.SUCCESS, null);
+            startExecution(release.getId());
+        } else {
+            release.setStatus(ApprovalStatusEnum.EXPIRED.equals(event.status())
+                    ? ReleaseStatusEnum.EXPIRED.getCode() : ReleaseStatusEnum.REJECTED.getCode());
+            release.setErrorMsg("审批未通过：" + StrUtil.toStr(event.comment()));
+            releaseMapper.updateById(release);
+            updateStageStatus(release.getId(), "approval", StageStatusEnum.FAILED,
+                    StrUtil.toStr(event.comment()));
+            notifyRelease(release, NotifyEventEnum.RELEASE_FAILED, "审批未通过");
+        }
+    }
+
+    private void createStages(Release release, Env env) {
+        createStage(release.getId(), "approval", "审批", 1, StageStatusEnum.PENDING);
+        createStage(release.getId(), "deploy", "部署", 2, StageStatusEnum.PENDING);
+        createStage(release.getId(), "smoke", "冒烟", 3, StageStatusEnum.PENDING);
+    }
+
+    private void createStage(Long releaseId, String key, String name, int order, StageStatusEnum status) {
+        ReleaseStage stage = new ReleaseStage();
+        stage.setReleaseId(releaseId);
+        stage.setStageKey(key);
+        stage.setStageName(name);
+        stage.setOrderNum(order);
+        stage.setStatus(status.getCode());
+        releaseStageMapper.insert(stage);
+    }
+
+    private void updateStageStatus(Long releaseId, String key, StageStatusEnum status, String error) {
+        ReleaseStage stage = releaseStageMapper.selectOne(Wrappers.<ReleaseStage>lambdaQuery()
+                .eq(ReleaseStage::getReleaseId, releaseId).eq(ReleaseStage::getStageKey, key).last("limit 1"));
+        if (stage == null) {
+            return;
+        }
+        stage.setStatus(status.getCode());
+        stage.setErrorMsg(error);
+        if (status == StageStatusEnum.SUCCESS || status == StageStatusEnum.FAILED
+                || status == StageStatusEnum.SKIPPED || status == StageStatusEnum.CANCELED) {
+            stage.setFinishedAt(new Date());
+        }
+        releaseStageMapper.updateById(stage);
+    }
+
+    private void startAfterCommit(Long releaseId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    orchestrator.start(releaseId);
+                }
+            });
+        } else {
+            orchestrator.start(releaseId);
+        }
+    }
+
+    private void checkWindow(Env env) {
+        if (StrUtil.isBlank(env.getReleaseWindow())) {
+            return;
+        }
+        String[] parts = env.getReleaseWindow().split("-");
+        if (parts.length != 2) {
+            return;
+        }
+        LocalTime now = LocalTime.now();
+        LocalTime start = LocalTime.parse(parts[0], TIME_FORMATTER);
+        LocalTime end = LocalTime.parse(parts[1], TIME_FORMATTER);
+        boolean inside = start.isAfter(end)
+                ? now.isAfter(start) || now.isBefore(end) : !now.isBefore(start) && !now.isAfter(end);
+        if (!inside) {
+            throw new ServiceException("当前不在环境发布窗口内：" + env.getReleaseWindow());
+        }
+    }
+
+    private void notifyRelease(Release release, NotifyEventEnum event, String statusText) {
+        App app = appMapper.selectById(release.getAppId());
+        Env env = envMapper.selectById(release.getEnvId());
+        Map<String, Object> context = new HashMap<>();
+        context.put("appName", app == null ? "-" : app.getCode() + " / " + app.getName());
+        context.put("envName", env == null ? "-" : env.getName());
+        context.put("statusText", statusText);
+        context.put("url", properties.getGatewayBaseUrl() + "/releases/" + release.getId());
+        if (release.getDuration() != null) {
+            context.put("duration", release.getDuration() + "s");
+        }
+        notifyService.dispatch(event, context);
+    }
+
+    private ReleaseVO toVO(Release release, Map<Long, App> apps, Map<Long, Env> envs,
+                           Map<Long, Artifact> artifacts) {
+        ReleaseVO vo = BeanUtil.copy(release, ReleaseVO.class);
+        App app = apps.get(release.getAppId());
+        if (app != null) {
+            vo.setAppCode(app.getCode());
+            vo.setAppName(app.getName());
+        }
+        Env env = envs.get(release.getEnvId());
+        if (env != null) {
+            vo.setEnvCode(env.getCode());
+            vo.setEnvName(env.getName());
+        }
+        Artifact artifact = artifacts.get(release.getArtifactId());
+        if (artifact != null) {
+            vo.setArtifactTag(artifact.getTag());
+        }
+        return vo;
+    }
+
+    private ApprovalVO toApprovalVO(Approval approval) {
+        return BeanUtil.copy(approval, ApprovalVO.class);
+    }
+
+    private GateResultVO toGateVO(GateResult result) {
+        return BeanUtil.copy(result, GateResultVO.class);
+    }
+}

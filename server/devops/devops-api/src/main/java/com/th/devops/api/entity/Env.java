@@ -41,6 +41,11 @@ public class Env extends BaseEntity {
      */
     private String approverConfig;
 
+    /**
+     * 发布门禁配置 JSON
+     */
+    private String gateConfig;
+
     private Integer sort;
 
     private Integer status;

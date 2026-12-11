@@ -9,7 +9,7 @@
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
-    <artifactId>devops-biz</artifactId>
+    <artifactId>thops-devops-biz</artifactId>
     <packaging>jar</packaging>
 
     <dependencies>
@@ -35,7 +35,7 @@
         </dependency>
         <dependency>
             <groupId>com.th</groupId>
-            <artifactId>devops-api</artifactId>
+            <artifactId>thops-devops-api</artifactId>
             <version>${revision}</version>
         </dependency>
         <dependency>
@@ -63,6 +63,11 @@
             <groupId>com.github.mwiede</groupId>
             <artifactId>jsch</artifactId>
             <version>0.2.21</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 

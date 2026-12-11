@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS dev_env (
     require_approval smallint    NOT NULL DEFAULT 0,
     release_window  varchar(64),
     approver_config jsonb,
+    gate_config     jsonb,
     sort            integer      DEFAULT 1,
     status          smallint     NOT NULL DEFAULT 1,
     create_user     bigint,
@@ -136,6 +137,7 @@ COMMENT ON COLUMN dev_env.type IS '类型 1=DEV 2=STAGING 3=PROD';
 COMMENT ON COLUMN dev_env.require_approval IS '是否需要审批 0=否 1=是';
 COMMENT ON COLUMN dev_env.release_window IS '发布窗口 HH:mm-HH:mm';
 COMMENT ON COLUMN dev_env.approver_config IS '审批流配置 [{type:USER/ROLE,ids:[]}]';
+COMMENT ON COLUMN dev_env.gate_config IS '发布门禁 [{metric,operator,threshold,promql}]';
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_env_code ON dev_env (code) WHERE is_deleted = 0;
 
 -- ----------------------------------------------------------------------------
@@ -470,6 +472,7 @@ CREATE TABLE IF NOT EXISTS dev_approval (
     id              bigint       NOT NULL,
     release_id      bigint,
     run_id          bigint,
+    stage_key       varchar(64),
     type            smallint     NOT NULL DEFAULT 1,
     status          smallint     NOT NULL DEFAULT 0,
     level           integer      NOT NULL DEFAULT 1,
@@ -483,6 +486,7 @@ CREATE TABLE IF NOT EXISTS dev_approval (
     expire_at       timestamp(0),
     version         integer      NOT NULL DEFAULT 0,
     reason          varchar(1000),
+    metric          smallint,
     create_user     bigint,
     create_time     timestamp(0),
     update_user     bigint,

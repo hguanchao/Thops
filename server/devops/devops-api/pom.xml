@@ -9,7 +9,7 @@
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
-    <artifactId>devops-api</artifactId>
+    <artifactId>thops-devops-api</artifactId>
     <packaging>jar</packaging>
 
     <dependencies>

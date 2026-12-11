@@ -1,0 +1,109 @@
+package com.th.devops.biz.scheduling;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.th.common.core.utils.CollUtil;
+import com.th.devops.api.entity.App;
+import com.th.devops.api.entity.Pipeline;
+import com.th.devops.api.entity.Run;
+import com.th.devops.api.entity.RunStage;
+import com.th.devops.api.enums.StageStatusEnum;
+import com.th.devops.biz.constant.DevopsConst;
+import com.th.devops.biz.jenkins.JenkinsClient;
+import com.th.devops.biz.mapper.AppMapper;
+import com.th.devops.biz.mapper.PipelineMapper;
+import com.th.devops.biz.mapper.RunMapper;
+import com.th.devops.biz.mapper.RunStageMapper;
+import com.th.devops.biz.release.RunOrchestrator;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+import java.util.Date;
+import java.util.List;
+
+/**
+ * Jenkins 状态轮询兜底
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class RunReconcileJob {
+
+    private final RunStageMapper runStageMapper;
+    private final RunMapper runMapper;
+    private final AppMapper appMapper;
+    private final PipelineMapper pipelineMapper;
+    private final JenkinsClient jenkinsClient;
+    private final RunOrchestrator orchestrator;
+
+    /**
+     * 每 60 秒收敛一次长时间运行中的 Jenkins 阶段
+     */
+    @Scheduled(fixedDelay = 60000)
+    @SchedulerLock(name = "thopsRunReconcile", lockAtMostFor = "PT2M", lockAtLeastFor = "PT10S")
+    public void reconcile() {
+        Date stale = new Date(System.currentTimeMillis() - DevopsConst.RECONCILE_STALE_SECONDS * 1000);
+        List<RunStage> stages = runStageMapper.selectList(Wrappers.<RunStage>lambdaQuery()
+                .eq(RunStage::getStatus, StageStatusEnum.RUNNING.getCode())
+                .isNotNull(RunStage::getBuildNo)
+                .gt(RunStage::getBuildNo, 0)
+                .lt(RunStage::getStartedAt, stale)
+                .orderByAsc(RunStage::getStartedAt).last("limit 50"));
+        for (RunStage stage : stages) {
+            reconcileStage(stage);
+        }
+    }
+
+    private void reconcileStage(RunStage stage) {
+        Run run = runMapper.selectById(stage.getRunId());
+        if (run == null) {
+            return;
+        }
+        App app = appMapper.selectById(run.getAppId());
+        Pipeline pipeline = pipelineMapper.selectById(run.getPipelineId());
+        if (app == null || pipeline == null) {
+            return;
+        }
+        String jobName = jenkinsClient.jobName(app.getCode(), pipeline.getCode());
+        JsonNode info;
+        try {
+            info = jenkinsClient.buildInfo(jobName, stage.getBuildNo());
+        } catch (Exception e) {
+            log.warn("Reconcile query Jenkins failed, stageId={}", stage.getId(), e);
+            return;
+        }
+        Date now = new Date();
+        if (info != null && info.path("building").isBoolean() && !info.path("building").booleanValue()) {
+            String result = info.path("result").isString() ? info.path("result").stringValue() : null;
+            boolean success = "SUCCESS".equalsIgnoreCase(result);
+            stage.setStatus(success ? StageStatusEnum.SUCCESS.getCode() : StageStatusEnum.FAILED.getCode());
+            stage.setFinishedAt(now);
+            stage.setDuration(duration(stage.getStartedAt(), now));
+            if (!success) {
+                stage.setErrorMsg("Jenkins 构建结果：" + result);
+            }
+            runStageMapper.updateById(stage);
+            orchestrator.onStageFinished(run.getId());
+            return;
+        }
+        long elapsed = stage.getStartedAt() == null ? 0 : (now.getTime() - stage.getStartedAt().getTime()) / 1000;
+        if (elapsed > DevopsConst.RECONCILE_FAIL_SECONDS) {
+            stage.setStatus(StageStatusEnum.FAILED.getCode());
+            stage.setFinishedAt(now);
+            stage.setDuration(duration(stage.getStartedAt(), now));
+            stage.setErrorMsg("阶段超过 " + DevopsConst.RECONCILE_FAIL_SECONDS + " 秒未结束，判定失败");
+            runStageMapper.updateById(stage);
+            orchestrator.onStageFinished(run.getId());
+        }
+    }
+
+    private Integer duration(Date start, Date end) {
+        if (start == null || end == null) {
+            return null;
+        }
+        return (int) Math.max(0, (end.getTime() - start.getTime()) / 1000);
+    }
+}
