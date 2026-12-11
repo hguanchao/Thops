@@ -5,16 +5,16 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>com.th</groupId>
-    <artifactId>server</artifactId>
+    <artifactId>thops-server</artifactId>
     <version>${revision}</version>
     <packaging>pom</packaging>
 
     <modules>
-        <module>auth</module>
-        <module>common</module>
-        <module>devops</module>
-        <module>gateway</module>
-        <module>system</module>
+        <module>thops-auth</module>
+        <module>thops-common</module>
+        <module>thops-devops</module>
+        <module>thops-gateway</module>
+        <module>thops-system</module>
     </modules>
 
     <properties>

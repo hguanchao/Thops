@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <groupId>com.th</groupId>
+        <artifactId>thops-server</artifactId>
+        <version>${revision}</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>thops-common</artifactId>
+    <packaging>pom</packaging>
+
+    <modules>
+        <module>thops-common-core</module>
+        <module>thops-common-cache</module>
+        <module>thops-common-ai</module>
+        <module>thops-common-jdbc</module>
+        <module>thops-common-web</module>
+        <module>thops-common-security</module>
+    </modules>
+</project>

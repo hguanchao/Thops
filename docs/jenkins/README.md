@@ -1,6 +1,6 @@
 # Jenkins 共享库接入（Thops 一期）
 
-平台侧已生成 job 模板 `server/devops/devops-biz/src/main/resources/jenkins/thopsPipeline.xml`，参数为：
+平台侧已生成 job 模板 `server/thops-devops/thops-devops-biz/src/main/resources/jenkins/thopsPipeline.xml`，参数为：
 
 | 参数 | 说明 |
 | --- | --- |
