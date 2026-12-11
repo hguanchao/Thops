@@ -79,7 +79,7 @@ export async function post<T>(
 
 /** 下载文件：后端直接写二进制流 */
 export async function download(url: string, data?: unknown): Promise<Blob> {
-  const response = await client.post(url, data ?? {}, { responseType: "blob" });
+  const response = await client.post(url, data ?? {}, { responseType: "blob", timeout: 120000 });
   return response.data as Blob;
 }
 

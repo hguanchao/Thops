@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import AppLayout from "@/layouts/AppLayout";
+import ApprovalsPage from "@/pages/Approvals";
 import AppsPage from "@/pages/Apps";
 import AppDetailPage from "@/pages/Apps/detail";
 import ArtifactsPage from "@/pages/Artifacts";
@@ -51,6 +52,7 @@ export const router = createBrowserRouter([
       { path: "artifacts", element: <ArtifactsPage /> },
       { path: "releases", element: <ReleasesPage /> },
       { path: "releases/:id", element: <ReleaseDetailPage /> },
+      { path: "approvals", element: <ApprovalsPage /> },
       { path: "envs", element: <EnvsPage /> },
       { path: "insight", element: <InsightPage /> },
       { path: "settings/notify", element: <NotifySettingsPage /> },

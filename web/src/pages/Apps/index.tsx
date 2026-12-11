@@ -8,6 +8,7 @@ import { pageList as systemPageList } from "@/api/system";
 import StatusTag from "@/components/StatusTag";
 import { APP_STATUS, BUILD_TYPE } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
+import { useAuthStore } from "@/stores/auth";
 import type { AppVO, ProjectVO, RepoVO } from "@/types/devops";
 
 interface UserSummary {
@@ -43,6 +44,7 @@ export default function AppsPage() {
   const [projects, setProjects] = useState<ProjectVO[]>([]);
   const [repos, setRepos] = useState<RepoVO[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
+  const currentUser = useAuthStore((state) => state.user);
 
   const load = async (page = current, pageSize = size) => {
     setLoading(true);
@@ -106,6 +108,10 @@ export default function AppsPage() {
       notifyError(error);
     }
   };
+
+  const userOptions = currentUser && !users.some((item) => item.id === currentUser.userId)
+    ? [{ id: currentUser.userId, account: currentUser.account, nickname: currentUser.nickname }, ...users]
+    : users;
 
   const remove = async (id: string) => {
     try {
@@ -241,7 +247,7 @@ export default function AppsPage() {
               allowClear
               showSearch
               optionFilterProp="label"
-              options={users.map((item) => ({ value: item.id, label: `${item.nickname ?? item.account}（${item.account}）` }))}
+              options={userOptions.map((item) => ({ value: item.id, label: `${item.nickname ?? item.account}（${item.account}）` }))}
             />
           </Form.Item>
           <Form.Item name="status" label="状态">

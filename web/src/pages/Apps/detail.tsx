@@ -43,6 +43,7 @@ import { pageList as systemPageList } from "@/api/system";
 import StatusTag from "@/components/StatusTag";
 import { APP_STATUS, ENV_TYPE, MEMBER_ROLE, RELEASE_STATUS, RUN_STATUS, TARGET_TYPE } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
+import { useAuthStore } from "@/stores/auth";
 import type {
   AppEnvVO,
   AppMemberVO,
@@ -76,6 +77,7 @@ export default function AppDetailPage() {
   const [envs, setEnvs] = useState<EnvVO[]>([]);
   const [targets, setTargets] = useState<DeployTargetVO[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
+  const currentUser = useAuthStore((state) => state.user);
   const [branches, setBranches] = useState<string[]>([]);
   const [selectedBranch, setSelectedBranch] = useState<string>();
   const [commits, setCommits] = useState<CommitVO[]>([]);
@@ -137,6 +139,10 @@ export default function AppDetailPage() {
       notifyError(error);
     }
   };
+
+  const userOptions = currentUser && !users.some((item) => item.id === currentUser.userId)
+    ? [{ id: currentUser.userId, account: currentUser.account, nickname: currentUser.nickname }, ...users]
+    : users;
 
   const mainPipeline = useMemo(
     () => pipelines.find((item) => item.id === app?.mainPipelineId),
@@ -544,7 +550,7 @@ export default function AppDetailPage() {
             <Select
               showSearch
               optionFilterProp="label"
-              options={users.map((item) => ({ value: item.id, label: `${item.nickname ?? item.account}（${item.account}）` }))}
+              options={userOptions.map((item) => ({ value: item.id, label: `${item.nickname ?? item.account}（${item.account}）` }))}
             />
           </Form.Item>
           <Form.Item name="role" label="角色" rules={[{ required: true }]}>

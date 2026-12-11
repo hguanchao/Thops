@@ -33,7 +33,7 @@ import { listEnvs, pipelineDetail, pipelinePlugins, previewPipeline, savePipelin
 import { notifyError } from "@/api/request";
 import { EXECUTOR_TYPE, STAGE_TYPE } from "@/constants/devops";
 import { EDGE_STYLE, NODE_STYLE, toDefinition, toEdges, toNodes, type StageNode } from "@/features/pipeline/canvasLayout";
-import { validateDefinition } from "@/features/pipeline/validation";
+import { defaultExecutor, validateDefinition } from "@/features/pipeline/validation";
 import { usePermission } from "@/hooks/usePermission";
 import type {
   EnvVO,
@@ -181,7 +181,7 @@ export default function PipelineDesignPage() {
 
   const changeType = (type: number) => {
     if (!selectedStage) return;
-    const executor = type === 4 ? 1 : type === 8 ? 2 : selectedStage.executor;
+    const executor = defaultExecutor(type, selectedStage.executor);
     const tasks = type === 8 ? [] : [{ ...(DEFAULT_TASKS[type] ?? DEFAULT_TASKS[9]) }];
     updateStage({ type, executor, tasks, envId: type === 6 ? selectedStage.envId : undefined });
   };
@@ -347,7 +347,7 @@ export default function PipelineDesignPage() {
               <Form.Item label="执行体">
                 <Select
                   value={selectedStage.executor}
-                  disabled={selectedStage.type === 4 || selectedStage.type === 8}
+                  disabled={selectedStage.type !== 9}
                   onChange={(value) => updateStage({ executor: value })}
                   options={Object.entries(EXECUTOR_TYPE).map(([value, label]) => ({ value: Number(value), label }))}
                 />

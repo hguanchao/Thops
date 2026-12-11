@@ -40,9 +40,20 @@ import type {
 
 const BASE = "/thops-devops";
 
+/** 后端 Long 统一序列化为字符串，分页元数据在前端归一为 number */
+function page<T>(payload: PageResult<T>): PageResult<T> {
+  return {
+    ...payload,
+    current: Number(payload.current ?? 1),
+    size: Number(payload.size ?? 10),
+    total: Number(payload.total ?? 0),
+    pages: Number(payload.pages ?? 0),
+  };
+}
+
 /* ---------------- 项目 ---------------- */
 export function pageProjects(body: Record<string, unknown>): Promise<PageResult<ProjectVO>> {
-  return post(`${BASE}/project/pageList`, body);
+  return post<PageResult<ProjectVO>>(`${BASE}/project/pageList`, body).then(page);
 }
 
 export function listProjects(): Promise<ProjectVO[]> {
@@ -55,7 +66,7 @@ export function saveProject(body: Record<string, unknown>): Promise<string> {
 
 /* ---------------- M1 代码源 ---------------- */
 export function pageRepos(body: Record<string, unknown>): Promise<PageResult<RepoVO>> {
-  return post(`${BASE}/repo/pageList`, body);
+  return post<PageResult<RepoVO>>(`${BASE}/repo/pageList`, body).then(page);
 }
 
 export function saveRepo(body: object): Promise<string> {
@@ -88,7 +99,7 @@ export function generateWebhook(appId: string): Promise<WebhookVO> {
 
 /* ---------------- M2 应用 ---------------- */
 export function pageApps(body: Record<string, unknown>): Promise<PageResult<AppVO>> {
-  return post(`${BASE}/app/pageList`, body);
+  return post<PageResult<AppVO>>(`${BASE}/app/pageList`, body).then(page);
 }
 
 export function saveApp(body: object): Promise<string> {
@@ -133,7 +144,7 @@ export function setMainPipeline(appId: string, pipelineId?: string): Promise<str
 
 /* ---------------- M3 流水线 ---------------- */
 export function pagePipelines(body: Record<string, unknown>): Promise<PageResult<PipelineVO>> {
-  return post(`${BASE}/pipeline/pageList`, body);
+  return post<PageResult<PipelineVO>>(`${BASE}/pipeline/pageList`, body).then(page);
 }
 
 export function savePipeline(body: Record<string, unknown>): Promise<string> {
@@ -178,7 +189,7 @@ export function lockVersion(pipelineId: string, version: number, locked: number)
 
 /* ---------------- M4 运行 ---------------- */
 export function pageRuns(body: Record<string, unknown>): Promise<PageResult<RunVO>> {
-  return post(`${BASE}/run/pageList`, body);
+  return post<PageResult<RunVO>>(`${BASE}/run/pageList`, body).then(page);
 }
 
 export function runDetail(id: string): Promise<RunDetailVO> {
@@ -195,7 +206,7 @@ export function cancelRun(id: string): Promise<string> {
 
 /* ---------------- M5 制品 ---------------- */
 export function pageArtifacts(body: Record<string, unknown>): Promise<PageResult<ArtifactVO>> {
-  return post(`${BASE}/artifact/pageList`, body);
+  return post<PageResult<ArtifactVO>>(`${BASE}/artifact/pageList`, body).then(page);
 }
 
 export function artifactDetail(id: string): Promise<ArtifactDetailVO> {
@@ -212,7 +223,7 @@ export function deleteArtifacts(ids: string[]): Promise<string> {
 
 /* ---------------- M6 发布 ---------------- */
 export function pageReleases(body: Record<string, unknown>): Promise<PageResult<ReleaseVO>> {
-  return post(`${BASE}/release/pageList`, body);
+  return post<PageResult<ReleaseVO>>(`${BASE}/release/pageList`, body).then(page);
 }
 
 export function submitRelease(body: Record<string, unknown>): Promise<string> {
@@ -241,7 +252,7 @@ export function cancelRelease(id: string): Promise<string> {
 
 /* ---------------- M7 环境 ---------------- */
 export function pageEnvs(body: Record<string, unknown>): Promise<PageResult<EnvVO>> {
-  return post(`${BASE}/env/pageList`, body);
+  return post<PageResult<EnvVO>>(`${BASE}/env/pageList`, body).then(page);
 }
 
 export function listEnvs(): Promise<EnvVO[]> {
@@ -257,7 +268,7 @@ export function deleteEnvs(ids: string[]): Promise<string> {
 }
 
 export function pageDeployTargets(body: Record<string, unknown>): Promise<PageResult<DeployTargetVO>> {
-  return post(`${BASE}/deployTarget/pageList`, body);
+  return post<PageResult<DeployTargetVO>>(`${BASE}/deployTarget/pageList`, body).then(page);
 }
 
 export function saveDeployTarget(body: Record<string, unknown>): Promise<string> {
@@ -273,7 +284,7 @@ export function testDeployTarget(id: string): Promise<{ passed: boolean; message
 }
 
 export function pageEnvVariables(body: Record<string, unknown>): Promise<PageResult<EnvVariableVO>> {
-  return post(`${BASE}/envVar/pageList`, body);
+  return post<PageResult<EnvVariableVO>>(`${BASE}/envVar/pageList`, body).then(page);
 }
 
 export function saveEnvVariable(body: Record<string, unknown>): Promise<string> {
@@ -285,7 +296,7 @@ export function deleteEnvVariables(ids: string[]): Promise<string> {
 }
 
 export function pageAppEnvs(body: Record<string, unknown>): Promise<PageResult<AppEnvVO>> {
-  return post(`${BASE}/appEnv/pageList`, body);
+  return post<PageResult<AppEnvVO>>(`${BASE}/appEnv/pageList`, body).then(page);
 }
 
 export function saveAppEnv(body: Record<string, unknown>): Promise<string> {
@@ -298,7 +309,7 @@ export function deleteAppEnvs(ids: string[]): Promise<string> {
 
 /* ---------------- M8 审批与门禁 ---------------- */
 export function pageApprovals(body: Record<string, unknown>): Promise<PageResult<ApprovalVO>> {
-  return post(`${BASE}/approval/pageList`, body);
+  return post<PageResult<ApprovalVO>>(`${BASE}/approval/pageList`, body).then(page);
 }
 
 export function handleApproval(body: Record<string, unknown>): Promise<string> {
@@ -306,7 +317,7 @@ export function handleApproval(body: Record<string, unknown>): Promise<string> {
 }
 
 export function pageGates(body: Record<string, unknown>): Promise<PageResult<GateResultVO>> {
-  return post(`${BASE}/gate/pageList`, body);
+  return post<PageResult<GateResultVO>>(`${BASE}/gate/pageList`, body).then(page);
 }
 
 export function exemptGate(body: Record<string, unknown>): Promise<string> {
@@ -315,7 +326,7 @@ export function exemptGate(body: Record<string, unknown>): Promise<string> {
 
 /* ---------------- M9 通知 ---------------- */
 export function pageNotifyRecords(body: Record<string, unknown>): Promise<PageResult<NotifyRecordVO>> {
-  return post(`${BASE}/notify/pageList`, body);
+  return post<PageResult<NotifyRecordVO>>(`${BASE}/notify/pageList`, body).then(page);
 }
 
 export function resendNotify(id: string): Promise<string> {
@@ -345,7 +356,7 @@ export function feedbackAi(id: string, feedback: number): Promise<string> {
 
 /* ---------------- M11 审计与统计 ---------------- */
 export function pageAudit(body: Record<string, unknown>): Promise<PageResult<AuditVO>> {
-  return post(`${BASE}/insight/audit`, body);
+  return post<PageResult<AuditVO>>(`${BASE}/insight/audit`, body).then(page);
 }
 
 export function statList(body: Record<string, unknown>): Promise<StatVO[]> {

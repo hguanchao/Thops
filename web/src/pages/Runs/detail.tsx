@@ -133,6 +133,13 @@ export default function RunDetailPage() {
             </Descriptions.Item>
           </Descriptions>
           {detail.errorMsg && <Alert style={{ marginTop: 12 }} type="error" message={detail.errorMsg} />}
+          {detail.status === 5 && (
+            <Alert
+              style={{ marginTop: 12 }}
+              type="warning"
+              message={<Link to={`/approvals?runId=${detail.id}`}>运行等待审批，前往处理</Link>}
+            />
+          )}
           <Space style={{ marginTop: 12 }}>
             {can("thops:run:cancel") && [0, 1, 5].includes(detail.status) && (
               <Popconfirm title="取消该运行？" onConfirm={() => void cancel()}>

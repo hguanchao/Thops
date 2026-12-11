@@ -22,11 +22,11 @@ export function validateDefinition(definition: PipelineDefinition): string[] {
     if (![1, 2].includes(stage.executor)) {
       errors.push(`阶段[${stage.name}]执行体不合法`);
     }
-    if (stage.type === 4 && stage.executor !== 1) {
-      errors.push(`质量扫描阶段[${stage.name}]只能由 JENKINS 执行`);
+    if ([1, 2, 3, 4, 5].includes(stage.type) && stage.executor !== 1) {
+      errors.push(`阶段[${stage.name}]属于 CI 段，只能由 JENKINS 执行`);
     }
-    if (stage.type === 8 && stage.executor !== 2) {
-      errors.push(`审批阶段[${stage.name}]只能由 PLATFORM 执行`);
+    if ([6, 7, 8].includes(stage.type) && stage.executor !== 2) {
+      errors.push(`阶段[${stage.name}]属于 CD 段，只能由 PLATFORM 执行`);
     }
     if (stage.type === 6 && !stage.envId) {
       errors.push(`部署阶段[${stage.name}]必须绑定环境`);
@@ -78,10 +78,10 @@ export function validateDefinition(definition: PipelineDefinition): string[] {
 
 /** 阶段类型切换时给出默认任务，避免保存时才暴露空任务 */
 export function defaultExecutor(type: number, current: number): number {
-  if (type === 4) {
+  if ([1, 2, 3, 4, 5].includes(type)) {
     return 1;
   }
-  if (type === 8) {
+  if ([6, 7, 8].includes(type)) {
     return 2;
   }
   return current;
