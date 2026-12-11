@@ -37,8 +37,8 @@ public class AuditService {
         auditLog.setAction(action);
         auditLog.setTarget(target);
         auditLog.setTargetId(targetId == null ? null : StrUtil.toStr(targetId));
-        auditLog.setBeforeValue(toJson(before));
-        auditLog.setAfterValue(toJson(after));
+        auditLog.setBeforeValue(maskJson(before));
+        auditLog.setAfterValue(maskJson(after));
         AuthUser user = AuthUtil.getUser();
         if (user != null) {
             auditLog.setUserId(user.getId());
@@ -53,15 +53,33 @@ public class AuditService {
         }
     }
 
-    private String toJson(Object value) {
+    private String maskJson(Object value) {
         if (value == null) {
             return null;
         }
         try {
-            return JsonUtil.toJson(value);
+            Object parsed = JsonUtil.toBean(JsonUtil.toJson(value), Object.class);
+            return JsonUtil.toJson(maskValue(parsed));
         } catch (Exception e) {
             return null;
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object maskValue(Object value) {
+        if (value instanceof java.util.Map<?, ?> map) {
+            java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
+            map.forEach((key, item) -> {
+                String name = String.valueOf(key);
+                result.put(name, com.th.devops.biz.util.MaskUtil.isSensitiveKey(name)
+                        ? "******" : maskValue(item));
+            });
+            return result;
+        }
+        if (value instanceof java.util.List<?> list) {
+            return list.stream().map(this::maskValue).toList();
+        }
+        return value;
     }
 
     private String currentIp() {

@@ -114,6 +114,9 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         if (AppStatusEnum.ARCHIVED.getCode().equals(app.getStatus())) {
             throw new ServiceException("应用已归档，禁止触发");
         }
+        if (AppStatusEnum.DISABLED.getCode().equals(app.getStatus())) {
+            throw new ServiceException("应用已停用，禁止触发");
+        }
         Long pipelineId = body.getPipelineId() == null ? app.getMainPipelineId() : body.getPipelineId();
         if (pipelineId == null) {
             throw new ServiceException("应用未设置主流水线");
@@ -133,6 +136,9 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long startByWebhook(App app, Pipeline pipeline, WebhookEvent event) {
+        if (AppStatusEnum.DISABLED.getCode().equals(app.getStatus())) {
+            return null;
+        }
         PipelineDefinition definition = pipelineService.getDefinition(pipeline.getId(), null).definition();
         Long deployEnvId = deployEnvId(definition);
         if (deployEnvId != null && appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery()

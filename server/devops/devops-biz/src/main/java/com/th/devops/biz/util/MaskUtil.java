@@ -51,7 +51,8 @@ public final class MaskUtil {
         String lower = key.toLowerCase(Locale.ROOT);
         return lower.contains("password") || lower.contains("passwd") || lower.contains("secret")
                 || lower.contains("token") || lower.contains("privatekey") || lower.contains("private_key")
-                || lower.contains("kubeconfig") || lower.contains("passphrase") || lower.contains("certificate");
+                || lower.contains("kubeconfig") || lower.contains("passphrase") || lower.contains("certificate")
+                || lower.contains("webhook");
     }
 
     /**

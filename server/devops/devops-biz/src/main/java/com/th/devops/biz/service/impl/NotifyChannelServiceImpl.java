@@ -59,7 +59,7 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
                 ? cipherTemplate.encrypt(body.getSecret().trim())
                 : existing == null ? null : existing.getSecretCipher());
         channel.setEvents(body.getEvents() == null || body.getEvents().isEmpty()
-                ? null : String.join(",", body.getEvents().stream().map(String::valueOf).toList()));
+                ? "" : String.join(",", body.getEvents().stream().map(String::valueOf).toList()));
         channel.setEnabled(body.getEnabled() == null ? 1 : body.getEnabled());
         channel.setRemark(body.getRemark());
         return existing == null ? save(channel) : updateById(channel);

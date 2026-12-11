@@ -70,8 +70,11 @@ public class RunQueueJob {
                 break;
             }
             try {
-                orchestrator.start(run.getId());
+                if (!orchestrator.start(run.getId())) {
+                    quotaManager.release(app.getProjectId());
+                }
             } catch (Exception e) {
+                quotaManager.release(app.getProjectId());
                 log.error("Start queued run failed, runId={}", run.getId(), e);
             }
         }

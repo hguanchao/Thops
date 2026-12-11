@@ -98,10 +98,10 @@ public class RunOrchestrator {
      *
      * @param runId 运行id
      */
-    public void start(Long runId) {
+    public boolean start(Long runId) {
         Run run = runMapper.selectById(runId);
-        if (run == null) {
-            return;
+        if (run == null || !RunStatusEnum.QUEUED.getCode().equals(run.getStatus())) {
+            return false;
         }
         Date now = new Date();
         run.setStatus(RunStatusEnum.RUNNING.getCode());
@@ -112,6 +112,7 @@ public class RunOrchestrator {
         runMapper.updateById(run);
         notifyRun(run, NotifyEventEnum.RUN_START);
         advance(runId);
+        return true;
     }
 
     /**
