@@ -140,6 +140,55 @@ public class JenkinsClient {
     }
 
     /**
+     * 创建或更新代码源凭据，供 git 步骤按 ID 使用
+     *
+     * @param credentialId 凭据id
+     * @param username     用户名，Token 模式固定 oauth2
+     * @param password     AccessToken
+     */
+    public void upsertCredential(String credentialId, String username, String password) {
+        String xml = """
+                <com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl>
+                  <scope>GLOBAL</scope>
+                  <id>%s</id>
+                  <description>Thops repository credential</description>
+                  <username>%s</username>
+                  <password>%s</password>
+                </com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl>
+                """.formatted(xmlEscape(credentialId), xmlEscape(username), xmlEscape(password));
+        String base = jobBase() + "/credentials/store/system/domain/_";
+        String credentialPath = base + "/credential/" + encode(credentialId);
+        try {
+            boolean exists;
+            try {
+                client.get().uri(credentialPath + "/api/json")
+                        .headers(this::auth).retrieve().toBodilessEntity();
+                exists = true;
+            } catch (RestClientResponseException e) {
+                if (e.getStatusCode().value() != 404) {
+                    throw e;
+                }
+                exists = false;
+            }
+            String url = exists ? credentialPath + "/config.xml" : base + "/createCredentials";
+            client.post().uri(url)
+                    .headers(this::auth)
+                    .contentType(MediaType.APPLICATION_XML)
+                    .body(xml)
+                    .retrieve().toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            throw jenkinsError("同步Jenkins代码源凭据失败，HTTP " + e.getStatusCode().value(), e);
+        } catch (Exception e) {
+            throw jenkinsError("同步Jenkins代码源凭据失败", e);
+        }
+    }
+
+    private String xmlEscape(String value) {
+        return value == null ? "" : value.replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;");
+    }
+
+    /**
      * 完整控制台日志
      *
      * @param jobName job 名

@@ -104,7 +104,11 @@ def executeTask(task, logBuffer, args) {
     def params = task.with ?: [:]
     switch (task.plugin) {
         case 'git-checkout':
-            git url: env.GIT_URL ?: '', branch: env.BRANCH ?: 'main'
+            def gitArgs = [url: env.GIT_URL ?: '', branch: env.BRANCH ?: 'main']
+            if (env.GIT_CREDENTIALS_ID) {
+                gitArgs.credentialsId = env.GIT_CREDENTIALS_ID
+            }
+            git(gitArgs)
             return 0
         case 'maven-build':
             return runShell("mvn -B ${params.goal ?: 'clean package -DskipTests'}", logBuffer)

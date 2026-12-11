@@ -92,7 +92,9 @@ public class ApprovalServiceImpl implements IApprovalService {
         approval.setTotalLevel(1);
         approval.setReason(reason);
         approval.setMetric(metric);
-        approval.setApproverConfig(env == null ? null : env.getApproverConfig());
+        List<ApproverConfig> configs = parseConfigs(env == null ? null : env.getApproverConfig());
+        approval.setApproverConfig(configs.isEmpty() ? null : JsonUtil.toJson(configs));
+        approval.setApproverId(approverId(configs, 1));
         approval.setExpireAt(expireAt());
         approval.setVersion(0);
         approvalMapper.insert(approval);
@@ -146,7 +148,8 @@ public class ApprovalServiceImpl implements IApprovalService {
         if (channelEnum == null || channelEnum == ApprovalChannelEnum.PLATFORM) {
             throw new ServiceException("审批回调渠道不合法");
         }
-        String expected = CryptoUtil.hmacSha256Hex(approvalId + ":" + action, properties.getCallbackSecret());
+        String payload = approvalId + ":" + action + (userId == null ? "" : ":" + userId);
+        String expected = CryptoUtil.hmacSha256Hex(payload, properties.getCallbackSecret());
         if (!CryptoUtil.signatureEquals(expected, sign)) {
             throw new AuthException(HttpStatus.UN_AUTHORIZED, "审批回调签名校验失败");
         }
@@ -198,6 +201,10 @@ public class ApprovalServiceImpl implements IApprovalService {
         }
         if (!ApprovalStatusEnum.PENDING.getCode().equals(approval.getStatus())) {
             return new ApprovalHandleResult(false, "已处理");
+        }
+        Long operatorId = userId == null ? AuthUtil.getUserId() : userId;
+        if (!canHandle(approval, operatorId, AuthUtil.getUser())) {
+            throw new AuthException(HttpStatus.FORBIDDEN, "当前用户无权处理该审批");
         }
         approval.setChannel(channel.getCode());
         approval.setHandleUser(userId);
@@ -254,6 +261,15 @@ public class ApprovalServiceImpl implements IApprovalService {
             return config.getIds().get(0);
         }
         return null;
+    }
+
+    /**
+     * 当前级别是否允许该用户处理；USER 比对用户id，ROLE 比对角色id
+     */
+    private boolean canHandle(Approval approval, Long operatorId, AuthUser operator) {
+        return com.th.devops.biz.approval.ApprovalAuthorizer.canHandle(approval.getApproverId(),
+                parseConfigs(approval.getApproverConfig()), approval.getLevel(), operatorId,
+                operator == null ? null : operator.getRoleId());
     }
 
     private Date expireAt() {

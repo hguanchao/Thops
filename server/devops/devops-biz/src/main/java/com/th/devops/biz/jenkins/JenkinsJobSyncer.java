@@ -1,5 +1,6 @@
 package com.th.devops.biz.jenkins;
 
+import com.th.common.core.utils.StrUtil;
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Repo;
@@ -10,6 +11,7 @@ import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.RepoMapper;
 import com.th.devops.biz.pipeline.PipelineSavedEvent;
+import com.th.devops.biz.service.IRepoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
@@ -35,6 +37,7 @@ public class JenkinsJobSyncer {
     private final AppMapper appMapper;
     private final PipelineMapper pipelineMapper;
     private final RepoMapper repoMapper;
+    private final IRepoService repoService;
     private final DevopsProperties properties;
 
     /**
@@ -81,6 +84,11 @@ public class JenkinsJobSyncer {
         params.put("BRANCH", run.getBranch() == null ? "" : run.getBranch());
         Repo repo = app.getRepoId() == null ? null : repoMapper.selectById(app.getRepoId());
         params.put("GIT_URL", repo == null || repo.getUrl() == null ? "" : repo.getUrl());
+        if (repo != null && StrUtil.isNotBlank(repo.getTokenCipher())) {
+            String credentialId = "thops-repo-" + repo.getId();
+            jenkinsClient.upsertCredential(credentialId, "oauth2", repoService.decryptToken(repo));
+            params.put("GIT_CREDENTIALS_ID", credentialId);
+        }
         params.put("COMMIT_SHA", run.getCommitSha() == null ? "" : run.getCommitSha());
         params.put("TASKS", tasksJson == null ? "[]" : tasksJson);
         params.put("CALLBACK_URL", properties.getGatewayBaseUrl() + "/thops-devops/api/callback/stage");

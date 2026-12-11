@@ -27,6 +27,10 @@ public class PasswordAuthServiceImpl implements IAuthService {
         if (StrUtil.isBlank(tenantId)) {
             tenantId = WebUtil.getRequest().getHeader(SysConst.TENANT_ID);
         }
+        if (StrUtil.isBlank(tenantId)) {
+            // 不做多租户，登录未显式传租户时使用默认租户
+            tenantId = SysConst.DEFAULT_TENANT;
+        }
         AuthUtil.checkLoginLock(tenantId, account);
         AuthUser authUser = systemFeign.userAuth(tenantId, account);
         if (authUser == null || !CryptoUtil.bcryptMatches(password, authUser.getPassword())) {

@@ -198,11 +198,12 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         }
         run.setQueuedAt(new Date());
         run.setDeliveryId(deliveryId);
+        boolean pipelineBusy = activePipelineRuns(pipeline.getId()) > 0;
         save(run);
         expandStages(run, definition);
         Project project = projectMapper.selectById(app.getProjectId());
         int permits = project == null || project.getMaxConcurrency() == null ? 5 : project.getMaxConcurrency();
-        if (quotaManager.tryAcquire(app.getProjectId(), permits)) {
+        if (!pipelineBusy && quotaManager.tryAcquire(app.getProjectId(), permits)) {
             startAfterCommit(run.getId());
         }
         return run.getId();
@@ -571,6 +572,13 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
             throw new ServiceException("应用不存在");
         }
         return app;
+    }
+
+    private long activePipelineRuns(Long pipelineId) {
+        return count(Wrappers.<Run>lambdaQuery()
+                .eq(Run::getPipelineId, pipelineId)
+                .in(Run::getStatus, RunStatusEnum.QUEUED.getCode(), RunStatusEnum.RUNNING.getCode(),
+                        RunStatusEnum.WAITING_APPROVAL.getCode()));
     }
 
     private Long firstPlatformEnvId(PipelineDefinition definition) {

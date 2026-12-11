@@ -93,8 +93,8 @@ public class ApprovalCardSender {
                 if (StrUtil.isBlank(webhook)) {
                     continue;
                 }
-                String approveUrl = callbackUrl("wecom", approval.getId(), "approve");
-                String rejectUrl = callbackUrl("wecom", approval.getId(), "reject");
+                String approveUrl = callbackUrl("wecom", approval, "approve");
+                String rejectUrl = callbackUrl("wecom", approval, "reject");
                 if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
                     String content = "### 审批待处理\n"
                             + "> 应用：" + appName + "\n"
@@ -105,8 +105,8 @@ public class ApprovalCardSender {
                             + "[✅ 同意](" + approveUrl + ")  [❌ 拒绝](" + rejectUrl + ")";
                     wecomClient.sendMarkdown(webhook, secret, content);
                 } else {
-                    String dingApproveUrl = callbackUrl("dingtalk", approval.getId(), "approve");
-                    String dingRejectUrl = callbackUrl("dingtalk", approval.getId(), "reject");
+                    String dingApproveUrl = callbackUrl("dingtalk", approval, "approve");
+                    String dingRejectUrl = callbackUrl("dingtalk", approval, "reject");
                     String text = "### 审批待处理\n"
                             + "> 应用：" + appName + "\n"
                             + "> 制品：" + artifactTag + "\n"
@@ -124,9 +124,12 @@ public class ApprovalCardSender {
         }
     }
 
-    private String callbackUrl(String channel, Long approvalId, String action) {
-        String sign = CryptoUtil.hmacSha256Hex(approvalId + ":" + action, properties.getCallbackSecret());
+    private String callbackUrl(String channel, com.th.devops.api.entity.Approval approval, String action) {
+        Long approverId = approval.getApproverId();
+        String payload = approval.getId() + ":" + action + (approverId == null ? "" : ":" + approverId);
+        String sign = CryptoUtil.hmacSha256Hex(payload, properties.getCallbackSecret());
         return properties.getGatewayBaseUrl() + "/thops-devops/api/approval/callback/" + channel
-                + "?approvalId=" + approvalId + "&action=" + action + "&sign=" + sign;
+                + "?approvalId=" + approval.getId() + "&action=" + action
+                + (approverId == null ? "" : "&userId=" + approverId) + "&sign=" + sign;
     }
 }

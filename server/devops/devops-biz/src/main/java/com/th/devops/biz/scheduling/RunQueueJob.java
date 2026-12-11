@@ -63,6 +63,14 @@ public class RunQueueJob {
             if (app == null) {
                 continue;
             }
+            long active = runMapper.selectCount(Wrappers.<Run>lambdaQuery()
+                    .eq(Run::getPipelineId, run.getPipelineId())
+                    .ne(Run::getId, run.getId())
+                    .in(Run::getStatus, RunStatusEnum.RUNNING.getCode(),
+                            RunStatusEnum.WAITING_APPROVAL.getCode()));
+            if (active > 0) {
+                continue;
+            }
             Project project = projectMapper.selectById(app.getProjectId());
             int permits = project == null || project.getMaxConcurrency() == null ? 5 : project.getMaxConcurrency();
             if (!quotaManager.tryAcquire(app.getProjectId(), permits)) {

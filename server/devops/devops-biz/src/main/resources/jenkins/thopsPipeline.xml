@@ -42,6 +42,12 @@
           <trim>true</trim>
         </hudson.model.StringParameterDefinition>
         <hudson.model.StringParameterDefinition>
+          <name>GIT_CREDENTIALS_ID</name>
+          <description>代码仓库凭据id</description>
+          <defaultValue/>
+          <trim>true</trim>
+        </hudson.model.StringParameterDefinition>
+        <hudson.model.StringParameterDefinition>
           <name>COMMIT_SHA</name>
           <description>提交SHA</description>
           <defaultValue/>

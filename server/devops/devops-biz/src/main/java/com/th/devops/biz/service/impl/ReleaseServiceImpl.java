@@ -52,6 +52,7 @@ import com.th.devops.biz.release.ReleaseOrchestrator;
 import com.th.devops.biz.service.IApprovalService;
 import com.th.devops.biz.service.IGateService;
 import com.th.devops.biz.service.INotifyService;
+import com.th.devops.biz.service.IPipelineService;
 import com.th.devops.biz.service.IReleaseService;
 import com.th.devops.biz.util.CallbackTimeUtil;
 import lombok.RequiredArgsConstructor;
@@ -93,6 +94,7 @@ public class ReleaseServiceImpl implements IReleaseService {
     private final GateResultMapper gateResultMapper;
     private final IGateService gateService;
     private final IApprovalService approvalService;
+    private final IPipelineService pipelineService;
     private final ReleaseOrchestrator orchestrator;
     private final INotifyService notifyService;
     private final com.th.devops.biz.config.DevopsProperties properties;
@@ -180,6 +182,11 @@ public class ReleaseServiceImpl implements IReleaseService {
         App app = appMapper.selectById(run.getAppId());
         if (app == null) {
             throw new ServiceException("应用不存在");
+        }
+        IPipelineService.PipelineVersionDefinition versionDefinition =
+                pipelineService.getDefinition(run.getPipelineId(), run.getVersion());
+        if (!versionDefinition.locked()) {
+            throw new ServiceException("生产发布必须使用锁定版本");
         }
         if (artifact == null || !app.getId().equals(artifact.getAppId())) {
             throw new ServiceException("运行制品不存在或不属于该应用");
