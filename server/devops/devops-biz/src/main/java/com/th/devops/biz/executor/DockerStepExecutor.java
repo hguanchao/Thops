@@ -72,9 +72,31 @@ public class DockerStepExecutor implements StepExecutor {
             }
         }
         runCommand.add(image);
-        // 先删除同名容器，失败不阻断
-        run(context, List.of("docker", "rm", "-f", container), env, log);
-        return run(context, runCommand, env, log);
+        if (Integer.valueOf(2).equals(context.getStrategy())) {
+            // 重启策略：直接删除旧容器后启动新容器
+            context.log("[Docker] 重启策略：删除旧容器 " + container);
+            run(context, List.of("docker", "rm", "-f", container), env, log);
+            return run(context, runCommand, env, log);
+        }
+        // 滚动策略：保留旧容器作为失败回退点
+        String backup = container + "-prev-" + (context.getRunId() != null
+                ? context.getRunId() : context.getReleaseId());
+        run(context, List.of("docker", "stop", container), env, log);
+        boolean backupReady = run(context, List.of("docker", "rename", container, backup), env, log).isSuccess();
+        StepResult runResult = run(context, runCommand, env, log);
+        if (!runResult.isSuccess()) {
+            run(context, List.of("docker", "rm", "-f", container), env, log);
+            if (backupReady) {
+                context.log("[Docker] 新容器启动失败，回退旧容器 " + backup);
+                run(context, List.of("docker", "rename", backup, container), env, log);
+                run(context, List.of("docker", "start", container), env, log);
+            }
+            return runResult;
+        }
+        if (backupReady) {
+            run(context, List.of("docker", "rm", "-f", backup), env, log);
+        }
+        return runResult;
     }
 
     private StepResult run(StepContext context, List<String> command, Map<String, String> env, StringBuilder log) {
