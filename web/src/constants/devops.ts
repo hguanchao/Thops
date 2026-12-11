@@ -34,6 +34,13 @@ export const RELEASE_STATUS: Record<number, StatusMeta> = {
   9: { text: "已取消", color: "default" },
 };
 
+export const RELEASE_STRATEGY: Record<number, string> = {
+  1: "滚动",
+  2: "重启",
+  3: "蓝绿",
+  4: "灰度",
+};
+
 export const APPROVAL_STATUS: Record<number, StatusMeta> = {
   0: { text: "待处理", color: "warning" },
   1: { text: "通过", color: "success" },

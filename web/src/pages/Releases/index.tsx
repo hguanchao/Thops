@@ -195,7 +195,12 @@ export default function ReleasesPage() {
             />
           </Form.Item>
           <Form.Item name="strategy" label="发布策略">
-            <Select options={[{ value: 1, label: "滚动" }, { value: 2, label: "重启" }]} />
+            <Select options={[
+              { value: 1, label: "滚动" },
+              { value: 2, label: "重启" },
+              { value: 3, label: "蓝绿（保留旧实例可回滚）" },
+              { value: 4, label: "灰度（按批次放量）" },
+            ]} />
           </Form.Item>
           <Form.Item name="changeDesc" label="变更说明">
             <Input.TextArea rows={3} />

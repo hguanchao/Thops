@@ -27,7 +27,7 @@ import {
 } from "@/api/devops";
 import { notifyError } from "@/api/request";
 import StatusTag from "@/components/StatusTag";
-import { APPROVAL_STATUS, APPROVAL_TYPE, GATE_METRIC, RELEASE_STATUS, STAGE_STATUS } from "@/constants/devops";
+import { APPROVAL_STATUS, APPROVAL_TYPE, GATE_METRIC, RELEASE_STATUS, RELEASE_STRATEGY, STAGE_STATUS } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
 import type { ApprovalVO, GateResultVO, ReleaseDetailVO } from "@/types/devops";
 
@@ -176,7 +176,11 @@ export default function ReleaseDetailPage() {
             <Descriptions.Item label="环境">{detail.envName ?? detail.envCode}</Descriptions.Item>
             <Descriptions.Item label="制品">{detail.artifactTag ?? "-"}</Descriptions.Item>
             <Descriptions.Item label="类型">{detail.type === 2 ? "回滚" : "发布"}</Descriptions.Item>
-            <Descriptions.Item label="策略">{detail.strategy === 2 ? "重启" : "滚动"}</Descriptions.Item>
+            <Descriptions.Item label="策略">
+              {RELEASE_STRATEGY[detail.strategy] ?? "滚动"}
+              {detail.strategy === 3 && "（保留 blue 实例可回滚）"}
+              {detail.strategy === 4 && "（灰度批次由部署参数 canaryBatch 控制）"}
+            </Descriptions.Item>
             <Descriptions.Item label="脚本来源">
               {detail.deployScriptMode === 1
                 ? `远程路径 ${detail.deployScriptPath ?? "-"}`
