@@ -501,6 +501,34 @@ export interface NotifyRecordVO {
   createTime?: string;
 }
 
+/* ---------------- 规划项：测试管理 ---------------- */
+export interface TestCaseVO {
+  id: ID;
+  appId: ID;
+  code: string;
+  name: string;
+  type: number;
+  priority: number;
+  preCondition?: string;
+  steps?: string;
+  expected?: string;
+  status: number;
+  lastResult?: number;
+  lastExecutedAt?: string;
+}
+
+export interface TestExecutionVO {
+  id: ID;
+  caseId: ID;
+  caseName?: string;
+  runId?: ID;
+  result: number;
+  actual?: string;
+  executor?: ID;
+  executedAt: string;
+  duration?: number;
+}
+
 /* ---------------- M12 任务市场 ---------------- */
 export interface PluginMarketVO {
   id: ID;

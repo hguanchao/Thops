@@ -37,6 +37,8 @@ import type {
   RunTaskLogVO,
   RunVO,
   StatVO,
+  TestCaseVO,
+  TestExecutionVO,
   TraceVO,
   VersionCompareVO,
   WebhookVO,
@@ -260,6 +262,31 @@ export function rollbackRelease(id: string, comment?: string): Promise<string> {
 
 export function cancelRelease(id: string): Promise<string> {
   return post(`${BASE}/release/cancel`, undefined, { id });
+}
+
+/* ---------------- 规划项：测试管理 ---------------- */
+export function pageTestCases(body: Record<string, unknown>): Promise<PageResult<TestCaseVO>> {
+  return post<PageResult<TestCaseVO>>(`${BASE}/test/case/pageList`, body).then(page);
+}
+
+export function listTestCases(appId?: ID): Promise<TestCaseVO[]> {
+  return get(`${BASE}/test/case/list`, appId ? { appId } : undefined);
+}
+
+export function saveTestCase(body: Record<string, unknown>): Promise<string> {
+  return post(`${BASE}/test/case/save`, body);
+}
+
+export function deleteTestCases(ids: ID[]): Promise<string> {
+  return post(`${BASE}/test/case/deleted`, ids);
+}
+
+export function executeTest(body: Record<string, unknown>): Promise<ID> {
+  return post(`${BASE}/test/execute`, body);
+}
+
+export function pageTestExecutions(body: Record<string, unknown>): Promise<PageResult<TestExecutionVO>> {
+  return post<PageResult<TestExecutionVO>>(`${BASE}/test/execution/pageList`, body).then(page);
 }
 
 /* ---------------- M12 任务市场 ---------------- */

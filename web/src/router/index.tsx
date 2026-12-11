@@ -21,6 +21,7 @@ import ReposPage from "@/pages/Repos";
 import RunsPage from "@/pages/Runs";
 import RunDetailPage from "@/pages/Runs/detail";
 import SystemPage from "@/pages/System";
+import TestsPage from "@/pages/Tests";
 import { useAuthStore } from "@/stores/auth";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -58,6 +59,7 @@ export const router = createBrowserRouter([
       { path: "approvals", element: <ApprovalsPage /> },
       { path: "envs", element: <EnvsPage /> },
       { path: "market", element: <MarketPage /> },
+      { path: "tests", element: <TestsPage /> },
       { path: "insight", element: <InsightPage /> },
       { path: "settings/notify", element: <NotifySettingsPage /> },
       { path: "system", element: <SystemPage /> },
