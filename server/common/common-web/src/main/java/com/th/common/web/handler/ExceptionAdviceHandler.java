@@ -112,8 +112,10 @@ public class ExceptionAdviceHandler {
     public R<String> handleError(ServiceException e, HttpServletResponse response) {
         // 状态码跟随异常自带的语义，但返回值保持 R，与其余处理器同一种出口格式
         response.setStatus(e.getHttpStatus().getCode());
-        log.warn("Business error, status={}, message={}", e.getHttpStatus().getCode(), e.getMessage());
-        return R.fail(e.getHttpStatus(), e.getMessage());
+        // 业务错误码（4xxxx/5xxxx）优先透出，前端按 code 区分具体原因
+        int code = e.getCode() == null ? e.getHttpStatus().getCode() : e.getCode();
+        log.warn("Business error, status={}, code={}, message={}", e.getHttpStatus().getCode(), code, e.getMessage());
+        return R.fail(code, e.getMessage());
     }
 
     @ExceptionHandler(UtilException.class)

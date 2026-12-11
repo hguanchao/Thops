@@ -10,29 +10,46 @@ public class ServiceException extends RuntimeException {
     @Getter
     private final HttpStatus httpStatus;
 
+    /**
+     * 业务错误码，为空时由 HTTP 状态码兜底
+     */
+    @Getter
+    private final Integer code;
+
     public ServiceException(String message) {
         super(message);
         this.httpStatus = HttpStatus.BAD_REQUEST;
+        this.code = null;
+    }
+
+    public ServiceException(Integer code, String message) {
+        super(message);
+        this.httpStatus = HttpStatus.BAD_REQUEST;
+        this.code = code;
     }
 
     public ServiceException(HttpStatus httpStatus) {
         super(httpStatus.getMessage());
         this.httpStatus = httpStatus;
+        this.code = null;
     }
 
     public ServiceException(HttpStatus httpStatus, String message) {
         super(message);
         this.httpStatus = httpStatus;
+        this.code = null;
     }
 
     public ServiceException(HttpStatus httpStatus, Throwable cause) {
         super(cause);
         this.httpStatus = httpStatus;
+        this.code = null;
     }
 
     public ServiceException(Throwable cause) {
         super(cause);
         this.httpStatus = HttpStatus.BAD_REQUEST;
+        this.code = null;
     }
 
     @Override

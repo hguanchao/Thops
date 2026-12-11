@@ -1,1 +1,1 @@
-com.devops.common.cache.config.RedisCacheAutoConfiguration
+com.th.common.cache.config.RedisCacheAutoConfiguration
