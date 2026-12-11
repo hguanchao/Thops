@@ -237,14 +237,18 @@ public class RunOrchestrator {
         if (stage == null || !StageStatusEnum.RUNNING.getCode().equals(stage.getStatus())) {
             return;
         }
-        Run run = runMapper.selectById(runId);
         try {
+            Run run = runMapper.selectById(runId);
+            if (run == null) {
+                throw new IllegalStateException("运行不存在");
+            }
             if (ExecutorTypeEnum.JENKINS.getCode().equals(stage.getExecutor())) {
                 executeJenkins(run, stage);
             } else {
                 executePlatform(run, stage);
             }
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            // 线程池任务不能静默失败，任何异常都要收敛阶段状态
             log.error("Execute stage failed, runId={}, stage={}", runId, stage.getStageKey(), e);
             finishStage(stage, false, e.getMessage());
             advance(runId);

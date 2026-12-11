@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -47,6 +48,14 @@ public class InsightController {
     @Operation(summary = "统计-构建/发布")
     public R<List<StatVO>> stat(@RequestBody StatQuery body) {
         return R.data(service.stat(body));
+    }
+
+    @PostMapping("/stat/aggregate")
+    @PreAuthorize("thops:insight:stat")
+    @Operation(summary = "统计-手动聚合指定日期")
+    public R<String> aggregate(@RequestParam(required = false) String date) {
+        service.aggregate(date);
+        return R.success("聚合完成");
     }
 
     @PostMapping("/dora")

@@ -48,8 +48,6 @@ public class RunReconcileJob {
         Date stale = new Date(System.currentTimeMillis() - DevopsConst.RECONCILE_STALE_SECONDS * 1000);
         List<RunStage> stages = runStageMapper.selectList(Wrappers.<RunStage>lambdaQuery()
                 .eq(RunStage::getStatus, StageStatusEnum.RUNNING.getCode())
-                .isNotNull(RunStage::getBuildNo)
-                .gt(RunStage::getBuildNo, 0)
                 .lt(RunStage::getStartedAt, stale)
                 .orderByAsc(RunStage::getStartedAt).last("limit 50"));
         for (RunStage stage : stages) {
@@ -65,6 +63,22 @@ public class RunReconcileJob {
         App app = appMapper.selectById(run.getAppId());
         Pipeline pipeline = pipelineMapper.selectById(run.getPipelineId());
         if (app == null || pipeline == null) {
+            return;
+        }
+        if (run.getStatus() != null && run.getStatus() == 5
+                && Integer.valueOf(8).equals(stage.getStageType())) {
+            // 等待审批属于正常停留，不能按超时失败处理
+            return;
+        }
+        if (stage.getBuildNo() == null || stage.getBuildNo() == 0) {
+            long wait = stage.getStartedAt() == null ? 0
+                    : (System.currentTimeMillis() - stage.getStartedAt().getTime()) / 1000;
+            long limit = Integer.valueOf(1).equals(stage.getExecutor())
+                    || Integer.valueOf(8).equals(stage.getStageType())
+                    ? DevopsConst.RECONCILE_STALE_SECONDS : DevopsConst.RECONCILE_FAIL_SECONDS;
+            if (wait > limit) {
+                failStage(stage, run.getId(), "阶段长时间未开始执行，判定失败");
+            }
             return;
         }
         String jobName = jenkinsClient.jobName(app.getCode(), pipeline.getCode());
@@ -91,13 +105,17 @@ public class RunReconcileJob {
         }
         long elapsed = stage.getStartedAt() == null ? 0 : (now.getTime() - stage.getStartedAt().getTime()) / 1000;
         if (elapsed > DevopsConst.RECONCILE_FAIL_SECONDS) {
-            stage.setStatus(StageStatusEnum.FAILED.getCode());
-            stage.setFinishedAt(now);
-            stage.setDuration(duration(stage.getStartedAt(), now));
-            stage.setErrorMsg("阶段超过 " + DevopsConst.RECONCILE_FAIL_SECONDS + " 秒未结束，判定失败");
-            runStageMapper.updateById(stage);
-            orchestrator.onStageFinished(run.getId());
+            failStage(stage, run.getId(), "阶段超过 " + DevopsConst.RECONCILE_FAIL_SECONDS + " 秒未结束，判定失败");
         }
+    }
+
+    private void failStage(RunStage stage, Long runId, String message) {
+        stage.setStatus(StageStatusEnum.FAILED.getCode());
+        stage.setFinishedAt(new Date());
+        stage.setDuration(duration(stage.getStartedAt(), stage.getFinishedAt()));
+        stage.setErrorMsg(message);
+        runStageMapper.updateById(stage);
+        orchestrator.onStageFinished(runId);
     }
 
     private Integer duration(Date start, Date end) {

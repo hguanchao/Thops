@@ -108,6 +108,10 @@ public class ReleaseServiceImpl implements IReleaseService {
         if (artifact == null || !app.getId().equals(artifact.getAppId())) {
             throw new ServiceException("制品不属于该应用");
         }
+        if (EnvTypeEnum.PROD.getCode().equals(env.getType())
+                && !Integer.valueOf(1).equals(artifact.getPromoted())) {
+            throw new ServiceException(DevopsError.ARTIFACT_NOT_PROMOTED, "生产发布只能选择已晋级制品");
+        }
         AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
                 .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, env.getId()));
         if (appEnv == null) {

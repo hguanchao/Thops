@@ -124,7 +124,12 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
                 case SSH -> probeSsh(config);
                 case DOCKER -> {
                     String host = String.valueOf(config.get("host"));
-                    if (!host.startsWith("unix://")) {
+                    if (host.startsWith("unix://")) {
+                        java.nio.file.Path socket = java.nio.file.Path.of(host.substring("unix://".length()));
+                        if (!java.nio.file.Files.exists(socket)) {
+                            throw new ServiceException("Docker socket 不存在：" + socket);
+                        }
+                    } else {
                         URI uri = URI.create(host);
                         probeTcp(uri.getHost(), uri.getPort() > 0 ? uri.getPort() : 2375);
                     }

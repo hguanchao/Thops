@@ -403,6 +403,10 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         List<String> secrets = secretValues(run);
         if (body.getBuildNo() != null && body.getBuildNo() > 0) {
             stage.setBuildNo(body.getBuildNo());
+            if (run.getBuildNo() == null || run.getBuildNo() == 0) {
+                run.setBuildNo(body.getBuildNo());
+                updateById(run);
+            }
         }
         int status = body.getStatus() != null ? body.getStatus()
                 : (body.getExitCode() != null && body.getExitCode() == 0

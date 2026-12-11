@@ -9,13 +9,13 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor
 public enum StageTypeEnum implements CodeDesc {
-    CHECKOUT(1, "拉代码", null),
-    BUILD(2, "构建", null),
-    TEST(3, "单测", null),
+    CHECKOUT(1, "拉代码", ExecutorTypeEnum.JENKINS),
+    BUILD(2, "构建", ExecutorTypeEnum.JENKINS),
+    TEST(3, "单测", ExecutorTypeEnum.JENKINS),
     QUALITY(4, "质量扫描", ExecutorTypeEnum.JENKINS),
-    ARTIFACT(5, "制品", null),
-    DEPLOY(6, "部署", null),
-    SMOKE(7, "冒烟", null),
+    ARTIFACT(5, "制品", ExecutorTypeEnum.JENKINS),
+    DEPLOY(6, "部署", ExecutorTypeEnum.PLATFORM),
+    SMOKE(7, "冒烟", ExecutorTypeEnum.PLATFORM),
     APPROVAL(8, "审批", ExecutorTypeEnum.PLATFORM),
     CUSTOM(9, "自定义", null);
 

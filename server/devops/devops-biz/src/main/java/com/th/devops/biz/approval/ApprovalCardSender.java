@@ -22,6 +22,7 @@ import com.th.devops.biz.notify.WecomClient;
 import com.th.devops.biz.service.INotifyChannelService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.text.SimpleDateFormat;
@@ -52,6 +53,7 @@ public class ApprovalCardSender {
      *
      * @param approval 审批单
      */
+    @Async("devopsTaskExecutor")
     public void send(Approval approval) {
         String appName = "-";
         String envName = "-";
@@ -79,6 +81,12 @@ public class ApprovalCardSender {
         String expire = approval.getExpireAt() == null ? "-"
                 : new SimpleDateFormat("yyyy-MM-dd HH:mm").format(approval.getExpireAt());
         for (var channel : channelService.listEnabled()) {
+            if (StrUtil.isNotBlank(channel.getEvents())
+                    && java.util.Arrays.stream(channel.getEvents().split(","))
+                    .map(String::trim).noneMatch("4"::equals)) {
+                // 未订阅「审批待处理」的渠道不推送审批卡片
+                continue;
+            }
             try {
                 String webhook = cipherTemplate.decrypt(channel.getWebhookCipher());
                 String secret = cipherTemplate.decrypt(channel.getSecretCipher());

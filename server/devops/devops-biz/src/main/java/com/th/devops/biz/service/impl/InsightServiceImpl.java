@@ -305,7 +305,8 @@ public class InsightServiceImpl implements IInsightService {
         for (Release release : releases) {
             Artifact artifact = artifactMapper.selectById(release.getArtifactId());
             if (artifact != null && artifact.getCreateTime() != null && release.getFinishedAt() != null) {
-                values.add((release.getFinishedAt().getTime() - artifact.getCreateTime().getTime()) / 3600000D);
+                values.add(Math.max(0D,
+                        (release.getFinishedAt().getTime() - artifact.getCreateTime().getTime()) / 3600000D));
             }
         }
         return values.isEmpty() ? 0D : round(values.stream().mapToDouble(Double::doubleValue).average().orElse(0));
@@ -330,7 +331,8 @@ public class InsightServiceImpl implements IInsightService {
                             .orderByAsc(Release::getFinishedAt).last("limit 1"))
                     .stream().findFirst().orElse(null);
             if (next != null && next.getFinishedAt() != null) {
-                values.add((next.getFinishedAt().getTime() - release.getFinishedAt().getTime()) / 3600000D);
+                values.add(Math.max(0D,
+                        (next.getFinishedAt().getTime() - release.getFinishedAt().getTime()) / 3600000D));
             }
         }
         return values.isEmpty() ? 0D : round(values.stream().mapToDouble(Double::doubleValue).average().orElse(0));
