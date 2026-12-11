@@ -50,6 +50,31 @@ public class StepContext {
     private Map<String, String> envVars = new HashMap<>();
 
     /**
+     * 脚本来源 1=远程路径 2=手动脚本 3=任务脚本
+     */
+    private Integer scriptMode;
+
+    /**
+     * 远程脚本路径
+     */
+    private String scriptPath;
+
+    /**
+     * 手动脚本内容（已解密）
+     */
+    private String script;
+
+    /**
+     * 脚本解释器
+     */
+    private String scriptShell;
+
+    /**
+     * 单机失败后是否继续
+     */
+    private Integer continueOnError;
+
+    /**
      * 发布策略 1=滚动 2=重启
      */
     private Integer strategy;

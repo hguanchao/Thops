@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tabs, Tag } from "antd";
+import { App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tabs, Tag } from "antd";
 import { Pencil, Plus, Trash2, Wifi } from "lucide-react";
 import {
   deleteAppEnvs,
@@ -35,8 +35,10 @@ export default function EnvsPage() {
 
   const [envForm] = Form.useForm();
   const [targetForm] = Form.useForm();
+  const targetType = Form.useWatch("type", targetForm) ?? 1;
   const [variableForm] = Form.useForm();
   const [bindingForm] = Form.useForm();
+  const bindingScriptMode = Form.useWatch("scriptMode", bindingForm) ?? 3;
   const [envOpen, setEnvOpen] = useState(false);
   const [targetOpen, setTargetOpen] = useState(false);
   const [variableOpen, setVariableOpen] = useState(false);
@@ -138,10 +140,32 @@ export default function EnvsPage() {
   const openTarget = (target?: DeployTargetVO) => {
     setEditingTarget(target);
     targetForm.resetFields();
+    const config = (target?.config ?? {}) as Record<string, any>;
     targetForm.setFieldsValue(
       target
-        ? { ...target, configText: JSON.stringify(target.config ?? {}, null, 2) }
-        : { envId: activeEnv, type: 1, status: 1, configText: "{\n  \"host\": \"\",\n  \"port\": 22,\n  \"username\": \"\",\n  \"password\": \"\"\n}" },
+        ? {
+            ...target,
+            configText: JSON.stringify(config, null, 2),
+            hosts: (Array.isArray(config.hosts) ? config.hosts : config.host ? [config] : []).map(
+              (host: Record<string, unknown>) => ({
+                ...host,
+                password: "",
+                privateKey: "",
+                passphrase: "",
+              }),
+            ),
+            defaultScriptPath: config.defaultScriptPath,
+            continueOnError: config.continueOnError === true,
+          }
+        : {
+            envId: activeEnv,
+            type: 1,
+            status: 1,
+            hosts: [{ port: 22 }],
+            defaultScriptPath: "",
+            continueOnError: false,
+            configText: "{}",
+          },
     );
     setTargetOpen(true);
   };
@@ -149,7 +173,16 @@ export default function EnvsPage() {
   const submitTarget = async () => {
     const values = await targetForm.validateFields();
     try {
-      const config = JSON.parse(values.configText || "{}");
+      const advanced = JSON.parse(values.configText || "{}");
+      const config =
+        values.type === 1 && Array.isArray(values.hosts) && values.hosts.length > 0
+          ? {
+              ...advanced,
+              hosts: values.hosts,
+              defaultScriptPath: values.defaultScriptPath || undefined,
+              continueOnError: Boolean(values.continueOnError),
+            }
+          : advanced;
       await saveDeployTarget({
         id: editingTarget?.id,
         envId: values.envId,
@@ -220,8 +253,13 @@ export default function EnvsPage() {
             envId: binding.envId,
             targetId: binding.targetId,
             deployParamsText: JSON.stringify(binding.deployParams ?? {}, null, 2),
+            scriptMode: binding.scriptMode ?? 3,
+            scriptPath: binding.scriptPath,
+            scriptShell: binding.scriptShell ?? "bash",
+            continueOnError: binding.continueOnError === 1,
+            scriptText: "",
           }
-        : { appId: apps[0]?.id, envId: activeEnv, deployParamsText: "{}" },
+        : { appId: apps[0]?.id, envId: activeEnv, deployParamsText: "{}", scriptMode: 3, scriptShell: "bash", continueOnError: false },
     );
     setBindingOpen(true);
   };
@@ -230,7 +268,17 @@ export default function EnvsPage() {
     const values = await bindingForm.validateFields();
     try {
       const deployParams = JSON.parse(values.deployParamsText || "{}");
-      await saveAppEnv({ appId: values.appId, envId: values.envId, targetId: values.targetId, deployParams });
+      await saveAppEnv({
+        appId: values.appId,
+        envId: values.envId,
+        targetId: values.targetId,
+        deployParams,
+        scriptMode: values.scriptMode,
+        scriptPath: values.scriptPath,
+        script: values.scriptText,
+        scriptShell: values.scriptShell,
+        continueOnError: values.continueOnError ? 1 : 0,
+      });
       message.success("保存成功");
       setBindingOpen(false);
       await loadBindings();
@@ -492,9 +540,63 @@ export default function EnvsPage() {
           <Form.Item name="type" label="类型" rules={[{ required: true }]}>
             <Select options={Object.entries(TARGET_TYPE).map(([value, label]) => ({ value: Number(value), label }))} />
           </Form.Item>
-          <Form.Item name="configText" label="配置 JSON" extra="SSH: host/port/username/password 或 privateKey；K8S: kubeconfig；DOCKER: host">
-            <Input.TextArea rows={8} />
-          </Form.Item>
+          {targetType === 1 ? (
+            <>
+              <Form.Item name="defaultScriptPath" label="默认远程脚本路径" extra="单机未配置脚本路径时使用">
+                <Input placeholder="/opt/thops/deploy.sh" />
+              </Form.Item>
+              <Form.Item name="continueOnError" label="单机失败后继续" valuePropName="checked">
+                <Switch />
+              </Form.Item>
+              <Form.List name="hosts">
+                {(fields, { add, remove }) => (
+                  <>
+                    {fields.map(({ key, name }) => (
+                      <Card key={key} size="small" style={{ marginBottom: 8 }}>
+                        <Space direction="vertical" style={{ width: "100%" }}>
+                          <Form.Item name={[name, "host"]} label="主机" rules={[{ required: true }]}>
+                            <Input placeholder="10.0.0.11" />
+                          </Form.Item>
+                          <Space wrap>
+                            <Form.Item name={[name, "port"]} label="端口">
+                              <InputNumber min={1} max={65535} placeholder="22" />
+                            </Form.Item>
+                            <Form.Item name={[name, "username"]} label="用户名" rules={[{ required: true }]}>
+                              <Input placeholder="deploy" />
+                            </Form.Item>
+                            <Form.Item name={[name, "scriptPath"]} label="脚本路径" style={{ minWidth: 240 }}>
+                              <Input placeholder="留空使用默认路径" />
+                            </Form.Item>
+                          </Space>
+                          <Space wrap>
+                            <Form.Item name={[name, "password"]} label="密码">
+                              <Input.Password placeholder="留空表示不修改" />
+                            </Form.Item>
+                            <Form.Item name={[name, "privateKey"]} label="私钥">
+                              <Input.Password placeholder="留空表示不修改" />
+                            </Form.Item>
+                            <Form.Item name={[name, "passphrase"]} label="私钥口令">
+                              <Input.Password placeholder="可选" />
+                            </Form.Item>
+                          </Space>
+                          <Button danger size="small" onClick={() => remove(name)}>
+                            移除主机
+                          </Button>
+                        </Space>
+                      </Card>
+                    ))}
+                    <Button type="dashed" block onClick={() => add({ port: 22 })}>
+                      添加主机
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </>
+          ) : (
+            <Form.Item name="configText" label="配置 JSON" extra="DOCKER: host；K8S: kubeconfig 或 inCluster">
+              <Input.TextArea rows={8} />
+            </Form.Item>
+          )}
         </Form>
       </Modal>
 
@@ -539,8 +641,37 @@ export default function EnvsPage() {
               options={targets.map((target) => ({ value: target.id, label: `${target.name}（${TARGET_TYPE[target.type]}）` }))}
             />
           </Form.Item>
-          <Form.Item name="deployParamsText" label="部署参数 JSON">
-            <Input.TextArea rows={6} />
+          <Form.Item name="scriptMode" label="脚本来源">
+            <Select
+              options={[
+                { value: 1, label: "远程脚本路径" },
+                { value: 2, label: "手动脚本" },
+                { value: 3, label: "流水线任务脚本" },
+              ]}
+            />
+          </Form.Item>
+          {bindingScriptMode === 1 && (
+            <Form.Item name="scriptPath" label="远程脚本路径" rules={[{ required: true, message: "请输入远程脚本路径" }]}>
+              <Input placeholder="/opt/thops/deploy.sh" />
+            </Form.Item>
+          )}
+          {bindingScriptMode === 2 && (
+            <Form.Item
+              name="scriptText"
+              label="手动脚本"
+              extra={editingBinding?.scriptConfigured ? "已配置脚本，留空表示不修改" : "脚本将以加密方式存储"}
+            >
+              <Input.TextArea rows={8} placeholder="#!/bin/bash&#10;set -e&#10;..." />
+            </Form.Item>
+          )}
+          <Form.Item name="scriptShell" label="脚本解释器">
+            <Select options={[{ value: "bash", label: "bash" }, { value: "sh", label: "sh" }]} />
+          </Form.Item>
+          <Form.Item name="continueOnError" label="单机失败后继续" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+          <Form.Item name="deployParamsText" label="部署参数 JSON（高级）">
+            <Input.TextArea rows={5} />
           </Form.Item>
         </Form>
       </Modal>

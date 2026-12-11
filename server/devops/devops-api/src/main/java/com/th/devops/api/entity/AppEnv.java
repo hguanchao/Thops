@@ -27,4 +27,29 @@ public class AppEnv extends BaseEntity {
      * 部署参数 JSON
      */
     private String deployParams;
+
+    /**
+     * 脚本来源，见 ScriptModeEnum
+     */
+    private Integer scriptMode;
+
+    /**
+     * 远程脚本路径
+     */
+    private String scriptPath;
+
+    /**
+     * 手动脚本内容密文
+     */
+    private String scriptCipher;
+
+    /**
+     * 脚本解释器
+     */
+    private String scriptShell;
+
+    /**
+     * 单机失败后是否继续 0=否 1=是
+     */
+    private Integer continueOnError;
 }

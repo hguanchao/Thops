@@ -81,6 +81,9 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
         if ((config == null || config.isEmpty()) && existing != null) {
             // 编辑时未传配置表示沿用原配置
             config = decryptConfig(existing);
+        } else if (type == TargetTypeEnum.SSH && existing != null) {
+            // 掩码回显后密码/私钥留空，编辑时沿用原主机凭据
+            config = mergeSshSecrets(config, decryptConfig(existing));
         }
         validateConfig(type, config);
         DeployTarget target = BeanUtil.copy(body, DeployTarget.class);
@@ -267,6 +270,44 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
         } catch (java.io.IOException e) {
             throw new ServiceException("kubectl 不可用：" + e.getMessage());
         }
+    }
+
+    private Map<String, Object> mergeSshSecrets(Map<String, Object> config, Map<String, Object> existing) {
+        for (String key : List.of("password", "privateKey", "passphrase")) {
+            if (isMaskedOrBlank(config.get(key))) {
+                config.put(key, existing.get(key));
+            }
+        }
+        List<Map<String, Object>> newHosts = sshHosts(config);
+        List<Map<String, Object>> oldHosts = sshHosts(existing);
+        for (Map<String, Object> host : newHosts) {
+            Map<String, Object> old = oldHosts.stream()
+                    .filter(item -> str(item.get("host")).equals(str(host.get("host")))
+                            && portOf(item).equals(portOf(host)))
+                    .findFirst().orElse(null);
+            if (old == null) {
+                continue;
+            }
+            for (String key : List.of("password", "privateKey", "passphrase")) {
+                if (isMaskedOrBlank(host.get(key))) {
+                    host.put(key, old.get(key));
+                }
+            }
+        }
+        Map<String, Object> result = new HashMap<>(config);
+        result.put("hosts", newHosts);
+        result.remove("host");
+        return result;
+    }
+
+    private boolean isMaskedOrBlank(Object value) {
+        String text = str(value);
+        return StrUtil.isBlank(text) || text.contains("******");
+    }
+
+    private String portOf(Map<String, Object> host) {
+        String port = str(host.get("port"));
+        return StrUtil.isBlank(port) ? "22" : port;
     }
 
     private List<Map<String, Object>> sshHosts(Map<String, Object> config) {

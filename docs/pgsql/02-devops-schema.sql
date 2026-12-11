@@ -290,6 +290,11 @@ CREATE TABLE IF NOT EXISTS dev_app_env (
     env_id        bigint      NOT NULL,
     target_id     bigint,
     deploy_params jsonb,
+    script_mode   smallint    NOT NULL DEFAULT 3,
+    script_path   varchar(512),
+    script_cipher text,
+    script_shell  varchar(16) NOT NULL DEFAULT 'bash',
+    continue_on_error smallint NOT NULL DEFAULT 0,
     create_user   bigint,
     create_time   timestamp(0),
     update_user   bigint,
@@ -297,12 +302,22 @@ CREATE TABLE IF NOT EXISTS dev_app_env (
     is_deleted    smallint    NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_app_env PRIMARY KEY (id)
 );
+ALTER TABLE dev_app_env ADD COLUMN IF NOT EXISTS script_mode smallint NOT NULL DEFAULT 3;
+ALTER TABLE dev_app_env ADD COLUMN IF NOT EXISTS script_path varchar(512);
+ALTER TABLE dev_app_env ADD COLUMN IF NOT EXISTS script_cipher text;
+ALTER TABLE dev_app_env ADD COLUMN IF NOT EXISTS script_shell varchar(16) NOT NULL DEFAULT 'bash';
+ALTER TABLE dev_app_env ADD COLUMN IF NOT EXISTS continue_on_error smallint NOT NULL DEFAULT 0;
 COMMENT ON TABLE dev_app_env IS '应用-环境绑定表';
 COMMENT ON COLUMN dev_app_env.id IS '主键id';
 COMMENT ON COLUMN dev_app_env.app_id IS '应用id';
 COMMENT ON COLUMN dev_app_env.env_id IS '环境id';
 COMMENT ON COLUMN dev_app_env.target_id IS '默认部署目标id，可空';
 COMMENT ON COLUMN dev_app_env.deploy_params IS '部署参数 JSON（namespace/workload/container/targetDir/smokeUrl 等）';
+COMMENT ON COLUMN dev_app_env.script_mode IS '脚本来源 1=远程路径 2=手动脚本 3=流水线任务脚本';
+COMMENT ON COLUMN dev_app_env.script_path IS '远程脚本路径，script_mode=1 时必填';
+COMMENT ON COLUMN dev_app_env.script_cipher IS '手动脚本内容的 AES-GCM 密文，script_mode=2 时使用';
+COMMENT ON COLUMN dev_app_env.script_shell IS '脚本解释器 bash/sh';
+COMMENT ON COLUMN dev_app_env.continue_on_error IS '单机失败后是否继续 0=否 1=是';
 COMMENT ON COLUMN dev_app_env.create_user IS '创建人用户id';
 COMMENT ON COLUMN dev_app_env.create_time IS '创建时间';
 COMMENT ON COLUMN dev_app_env.update_user IS '更新人用户id';
@@ -613,6 +628,11 @@ CREATE TABLE IF NOT EXISTS dev_release (
     change_desc     varchar(1000),
     operator_id     bigint,
     deploy_params   jsonb,
+    deploy_script_mode smallint NOT NULL DEFAULT 3,
+    deploy_script_path varchar(512),
+    deploy_script_cipher text,
+    deploy_script_shell varchar(16) NOT NULL DEFAULT 'bash',
+    continue_on_error smallint NOT NULL DEFAULT 0,
     rollback_from   bigint,
     started_at      timestamp(0),
     finished_at     timestamp(0),
@@ -625,6 +645,11 @@ CREATE TABLE IF NOT EXISTS dev_release (
     is_deleted      smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_release PRIMARY KEY (id)
 );
+ALTER TABLE dev_release ADD COLUMN IF NOT EXISTS deploy_script_mode smallint NOT NULL DEFAULT 3;
+ALTER TABLE dev_release ADD COLUMN IF NOT EXISTS deploy_script_path varchar(512);
+ALTER TABLE dev_release ADD COLUMN IF NOT EXISTS deploy_script_cipher text;
+ALTER TABLE dev_release ADD COLUMN IF NOT EXISTS deploy_script_shell varchar(16) NOT NULL DEFAULT 'bash';
+ALTER TABLE dev_release ADD COLUMN IF NOT EXISTS continue_on_error smallint NOT NULL DEFAULT 0;
 COMMENT ON TABLE dev_release IS '发布单表';
 COMMENT ON COLUMN dev_release.id IS '主键id';
 COMMENT ON COLUMN dev_release.app_id IS '应用id';
@@ -636,6 +661,11 @@ COMMENT ON COLUMN dev_release.strategy IS '发布策略 1=ROLLING 2=RESTART';
 COMMENT ON COLUMN dev_release.change_desc IS '变更说明';
 COMMENT ON COLUMN dev_release.operator_id IS '发起人用户id';
 COMMENT ON COLUMN dev_release.deploy_params IS '部署参数快照 JSON';
+COMMENT ON COLUMN dev_release.deploy_script_mode IS '脚本来源快照 1=远程路径 2=手动脚本 3=流水线任务脚本';
+COMMENT ON COLUMN dev_release.deploy_script_path IS '远程脚本路径快照';
+COMMENT ON COLUMN dev_release.deploy_script_cipher IS '手动脚本内容密文快照';
+COMMENT ON COLUMN dev_release.deploy_script_shell IS '脚本解释器快照';
+COMMENT ON COLUMN dev_release.continue_on_error IS '单机失败后是否继续快照 0=否 1=是';
 COMMENT ON COLUMN dev_release.rollback_from IS '回滚来源发布单id';
 COMMENT ON COLUMN dev_release.started_at IS '开始时间';
 COMMENT ON COLUMN dev_release.finished_at IS '结束时间';

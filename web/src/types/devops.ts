@@ -312,6 +312,10 @@ export interface ReleaseVO {
   type: number;
   status: number;
   strategy: number;
+  deployScriptMode?: number;
+  deployScriptPath?: string;
+  deployScriptShell?: string;
+  continueOnError?: number;
   changeDesc?: string;
   operator?: ID;
   rollbackFrom?: ID;
@@ -405,6 +409,11 @@ export interface AppEnvVO {
   targetId?: ID;
   targetName?: string;
   deployParams: Record<string, unknown>;
+  scriptMode?: number;
+  scriptPath?: string;
+  scriptConfigured?: boolean;
+  scriptShell?: string;
+  continueOnError?: number;
 }
 
 /* ---------------- M8 审批与门禁 ---------------- */

@@ -2,6 +2,7 @@ package com.th.devops.biz.release;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.th.common.core.utils.JsonUtil;
+import com.th.common.security.utils.CipherTemplate;
 import com.th.common.core.utils.StrUtil;
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.AppEnv;
@@ -12,6 +13,7 @@ import com.th.devops.api.entity.Release;
 import com.th.devops.api.entity.ReleaseStage;
 import com.th.devops.api.enums.NotifyEventEnum;
 import com.th.devops.api.enums.ReleaseStatusEnum;
+import com.th.devops.api.enums.ScriptModeEnum;
 import com.th.devops.api.enums.StageStatusEnum;
 import com.th.devops.api.enums.TargetTypeEnum;
 import com.th.devops.biz.config.DevopsProperties;
@@ -59,6 +61,7 @@ public class ReleaseOrchestrator {
     private final DeployTargetMapper deployTargetMapper;
     private final IDeployTargetService deployTargetService;
     private final IEnvVariableService envVariableService;
+    private final CipherTemplate cipherTemplate;
     private final ExecutorRegistry executorRegistry;
     private final IGateService gateService;
     private final INotifyService notifyService;
@@ -171,6 +174,7 @@ public class ReleaseOrchestrator {
             context.setStrategy(release.getStrategy());
             context.setEnvVars(envVariableService.resolvedValues(release.getEnvId()));
             context.setSensitiveValues(envVariableService.secretValues(release.getEnvId()));
+            applyScriptContext(context, release);
             StepExecutor executor = executorRegistry.get(pluginOf(target.getType()));
             StepResult result = executor.execute(context);
             stage.setExitCode(result.getExitCode());
@@ -219,6 +223,21 @@ public class ReleaseOrchestrator {
     /**
      * 目标状态快照：记录实际部署目标与镜像，便于失败现场核对
      */
+    private void applyScriptContext(StepContext context, Release release) {
+        context.setScriptMode(release.getDeployScriptMode());
+        context.setScriptPath(release.getDeployScriptPath());
+        context.setScriptShell(release.getDeployScriptShell());
+        context.setContinueOnError(release.getContinueOnError());
+        if (ScriptModeEnum.INLINE.getCode().equals(release.getDeployScriptMode())
+                && StrUtil.isNotBlank(release.getDeployScriptCipher())) {
+            try {
+                context.setScript(cipherTemplate.decrypt(release.getDeployScriptCipher()));
+            } catch (Exception e) {
+                throw new IllegalStateException("部署脚本解密失败");
+            }
+        }
+    }
+
     private String targetState(Release release, Artifact artifact, DeployTarget target, Map<String, Object> params) {
         Map<String, Object> state = new HashMap<>();
         state.put("appId", release.getAppId());

@@ -5,6 +5,7 @@ import com.th.common.core.utils.CollUtil;
 import com.th.common.core.utils.JsonUtil;
 import com.th.common.core.utils.ObjUtil;
 import com.th.common.core.utils.StrUtil;
+import com.th.common.security.utils.CipherTemplate;
 import com.th.devops.api.dto.pipeline.PipelineDefinition;
 import com.th.devops.api.dto.pipeline.StageDef;
 import com.th.devops.api.dto.pipeline.TaskDef;
@@ -21,6 +22,7 @@ import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.ExecutorTypeEnum;
 import com.th.devops.api.enums.NotifyEventEnum;
 import com.th.devops.api.enums.RunStatusEnum;
+import com.th.devops.api.enums.ScriptModeEnum;
 import com.th.devops.api.enums.StageStatusEnum;
 import com.th.devops.api.enums.StageTypeEnum;
 import com.th.devops.biz.config.DevopsProperties;
@@ -85,6 +87,7 @@ public class RunOrchestrator {
     private final ArtifactMapper artifactMapper;
     private final DeployTargetMapper deployTargetMapper;
     private final IEnvVariableService envVariableService;
+    private final CipherTemplate cipherTemplate;
     private final IDeployTargetService deployTargetService;
     private final IApprovalService approvalService;
     private final IReleaseService releaseService;
@@ -319,6 +322,7 @@ public class RunOrchestrator {
                 .eq(Artifact::getRunId, run.getId()).last("limit 1"));
         Map<String, Object> targetConfig = Map.of();
         Map<String, Object> deployParams = Map.of();
+        AppEnv deployAppEnv = null;
         if (type == StageTypeEnum.DEPLOY_NON_PROD) {
             if (artifact == null) {
                 throw new IllegalStateException("未找到本次运行登记的制品，无法部署");
@@ -339,6 +343,7 @@ public class RunOrchestrator {
             if (appEnv == null) {
                 throw new IllegalStateException("应用未绑定该环境");
             }
+            deployAppEnv = appEnv;
             DeployTarget target = appEnv.getTargetId() == null ? null
                     : deployTargetMapper.selectById(appEnv.getTargetId());
             if (target == null) {
@@ -377,6 +382,7 @@ public class RunOrchestrator {
             context.setEnvVars(envVars);
             context.setSensitiveValues(secrets);
             context.setStrategy(1);
+            applyScriptContext(context, deployAppEnv);
             if (artifact != null) {
                 context.setImage(artifact.getImage());
                 context.setTag(artifact.getTag());
@@ -636,6 +642,24 @@ public class RunOrchestrator {
 
     private boolean stageContinue(Run run, String stageKey) {
         return continueOnFail(stageDefs(parseDefinition(run.getDefinition())).get(stageKey));
+    }
+
+    private void applyScriptContext(StepContext context, AppEnv appEnv) {
+        if (appEnv == null) {
+            return;
+        }
+        context.setScriptMode(appEnv.getScriptMode());
+        context.setScriptPath(appEnv.getScriptPath());
+        context.setScriptShell(appEnv.getScriptShell());
+        context.setContinueOnError(appEnv.getContinueOnError());
+        if (ScriptModeEnum.INLINE.getCode().equals(appEnv.getScriptMode())
+                && StrUtil.isNotBlank(appEnv.getScriptCipher())) {
+            try {
+                context.setScript(cipherTemplate.decrypt(appEnv.getScriptCipher()));
+            } catch (Exception e) {
+                throw new IllegalStateException("部署脚本解密失败");
+            }
+        }
     }
 
     private int taskTimeout(Run run, String stageKey, String taskKey) {

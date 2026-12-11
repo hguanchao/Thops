@@ -54,6 +54,31 @@ public class Release extends BaseEntity {
      */
     private String deployParams;
 
+    /**
+     * 脚本来源快照
+     */
+    private Integer deployScriptMode;
+
+    /**
+     * 远程脚本路径快照
+     */
+    private String deployScriptPath;
+
+    /**
+     * 手动脚本内容密文快照
+     */
+    private String deployScriptCipher;
+
+    /**
+     * 脚本解释器快照
+     */
+    private String deployScriptShell;
+
+    /**
+     * 单机失败后是否继续快照
+     */
+    private Integer continueOnError;
+
     private Long rollbackFrom;
 
     private Date startedAt;

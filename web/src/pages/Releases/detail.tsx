@@ -177,6 +177,13 @@ export default function ReleaseDetailPage() {
             <Descriptions.Item label="制品">{detail.artifactTag ?? "-"}</Descriptions.Item>
             <Descriptions.Item label="类型">{detail.type === 2 ? "回滚" : "发布"}</Descriptions.Item>
             <Descriptions.Item label="策略">{detail.strategy === 2 ? "重启" : "滚动"}</Descriptions.Item>
+            <Descriptions.Item label="脚本来源">
+              {detail.deployScriptMode === 1
+                ? `远程路径 ${detail.deployScriptPath ?? "-"}`
+                : detail.deployScriptMode === 2
+                ? "手动脚本"
+                : "流水线任务脚本"}
+            </Descriptions.Item>
             <Descriptions.Item label="发起人">{detail.operator ?? "-"}</Descriptions.Item>
             <Descriptions.Item label="耗时">{detail.duration ? `${detail.duration}s` : "-"}</Descriptions.Item>
             <Descriptions.Item label="回滚来源">

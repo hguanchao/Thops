@@ -9,12 +9,14 @@ import com.th.common.core.utils.ObjUtil;
 import com.th.common.core.utils.StrUtil;
 import com.th.common.jdbc.base.ServiceImpl;
 import com.th.common.jdbc.provider.Page;
+import com.th.common.security.utils.CipherTemplate;
 import com.th.devops.api.dto.AppEnvDTO;
 import com.th.devops.api.dto.query.AppEnvQuery;
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.DeployTarget;
 import com.th.devops.api.entity.Env;
+import com.th.devops.api.enums.ScriptModeEnum;
 import com.th.devops.api.enums.TargetTypeEnum;
 import com.th.devops.api.vo.AppEnvVO;
 import com.th.devops.biz.insight.AuditService;
@@ -42,6 +44,7 @@ public class AppEnvServiceImpl extends ServiceImpl<AppEnvMapper, AppEnv> impleme
     private final AppMapper appMapper;
     private final EnvMapper envMapper;
     private final DeployTargetMapper deployTargetMapper;
+    private final CipherTemplate cipherTemplate;
     private final AuditService auditService;
 
     @Override
@@ -98,10 +101,38 @@ public class AppEnvServiceImpl extends ServiceImpl<AppEnvMapper, AppEnv> impleme
         validateParams(TargetTypeEnum.of(target.getType()), params);
         AppEnv existing = getByAppEnv(body.getAppId(), body.getEnvId());
         AppEnv appEnv = existing == null ? new AppEnv() : existing;
+        int scriptMode = body.getScriptMode() == null ? ScriptModeEnum.TASK.getCode() : body.getScriptMode();
+        if (ScriptModeEnum.of(scriptMode) == null) {
+            throw new ServiceException("脚本来源不合法");
+        }
+        String shell = StrUtil.isBlank(body.getScriptShell()) ? "bash" : body.getScriptShell().trim();
+        if (!"bash".equals(shell) && !"sh".equals(shell)) {
+            throw new ServiceException("脚本解释器只支持 bash 或 sh");
+        }
+        String scriptCipher = existing == null ? null : existing.getScriptCipher();
+        if (scriptMode == ScriptModeEnum.REMOTE_PATH.getCode()) {
+            if (StrUtil.isBlank(body.getScriptPath())) {
+                throw new ServiceException("远程脚本路径不能为空");
+            }
+            scriptCipher = null;
+        } else if (scriptMode == ScriptModeEnum.INLINE.getCode()) {
+            if (StrUtil.isNotBlank(body.getScript())) {
+                scriptCipher = cipherTemplate.encrypt(body.getScript());
+            } else if (StrUtil.isBlank(scriptCipher)) {
+                throw new ServiceException("手动脚本内容不能为空");
+            }
+        } else {
+            scriptCipher = null;
+        }
         appEnv.setAppId(body.getAppId());
         appEnv.setEnvId(body.getEnvId());
         appEnv.setTargetId(target.getId());
         appEnv.setDeployParams(JsonUtil.toJson(params));
+        appEnv.setScriptMode(scriptMode);
+        appEnv.setScriptPath(scriptMode == ScriptModeEnum.REMOTE_PATH.getCode() ? body.getScriptPath().trim() : null);
+        appEnv.setScriptCipher(scriptCipher);
+        appEnv.setScriptShell(shell);
+        appEnv.setContinueOnError(body.getContinueOnError() == null ? 0 : body.getContinueOnError());
         boolean isSuccess = saveOrUpdate(appEnv);
         if (isSuccess) {
             auditService.record("save", "appEnv", appEnv.getId(), existing, appEnv);
@@ -177,6 +208,11 @@ public class AppEnvServiceImpl extends ServiceImpl<AppEnvMapper, AppEnv> impleme
             Map<String, Object> params = JsonUtil.toBean(appEnv.getDeployParams(), Map.class);
             vo.setDeployParams(params == null ? new HashMap<>() : params);
         }
+        vo.setScriptMode(appEnv.getScriptMode());
+        vo.setScriptPath(appEnv.getScriptPath());
+        vo.setScriptConfigured(StrUtil.isNotBlank(appEnv.getScriptCipher()));
+        vo.setScriptShell(appEnv.getScriptShell());
+        vo.setContinueOnError(appEnv.getContinueOnError());
         return vo;
     }
 }

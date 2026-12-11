@@ -48,6 +48,18 @@ public class ReleaseVO {
     @Schema(description = "策略")
     private Integer strategy;
 
+    @Schema(description = "脚本来源快照 1=远程路径 2=手动脚本 3=流水线任务脚本")
+    private Integer deployScriptMode;
+
+    @Schema(description = "远程脚本路径快照")
+    private String deployScriptPath;
+
+    @Schema(description = "脚本解释器快照")
+    private String deployScriptShell;
+
+    @Schema(description = "单机失败后是否继续快照")
+    private Integer continueOnError;
+
     @Schema(description = "变更说明")
     private String changeDesc;
 

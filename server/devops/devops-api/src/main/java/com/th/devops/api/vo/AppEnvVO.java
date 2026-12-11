@@ -41,4 +41,19 @@ public class AppEnvVO {
 
     @Schema(description = "部署参数")
     private Map<String, Object> deployParams;
+
+    @Schema(description = "脚本来源 1=远程路径 2=手动脚本 3=流水线任务脚本")
+    private Integer scriptMode;
+
+    @Schema(description = "远程脚本路径")
+    private String scriptPath;
+
+    @Schema(description = "是否已配置手动脚本")
+    private Boolean scriptConfigured;
+
+    @Schema(description = "脚本解释器")
+    private String scriptShell;
+
+    @Schema(description = "单机失败后是否继续")
+    private Integer continueOnError;
 }

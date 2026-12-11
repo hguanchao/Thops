@@ -135,6 +135,11 @@ public class ReleaseServiceImpl implements IReleaseService {
         release.setChangeDesc(body.getChangeDesc());
         release.setOperator(AuthUtil.getUserId());
         release.setDeployParams(appEnv.getDeployParams());
+        release.setDeployScriptMode(appEnv.getScriptMode());
+        release.setDeployScriptPath(appEnv.getScriptPath());
+        release.setDeployScriptCipher(appEnv.getScriptCipher());
+        release.setDeployScriptShell(appEnv.getScriptShell());
+        release.setContinueOnError(appEnv.getContinueOnError());
         releaseMapper.insert(release);
         createStages(release, env);
         // 生产发布必须有 staging 通过的门禁结果
@@ -228,6 +233,11 @@ public class ReleaseServiceImpl implements IReleaseService {
         release.setChangeDesc(StrUtil.isBlank(changeDesc) ? "流水线生产发布" : changeDesc);
         release.setOperator(run.getTriggerUser());
         release.setDeployParams(appEnv.getDeployParams());
+        release.setDeployScriptMode(appEnv.getScriptMode());
+        release.setDeployScriptPath(appEnv.getScriptPath());
+        release.setDeployScriptCipher(appEnv.getScriptCipher());
+        release.setDeployScriptShell(appEnv.getScriptShell());
+        release.setContinueOnError(appEnv.getContinueOnError());
         releaseMapper.insert(release);
         createStages(release, env);
         if (gateService.evaluateRelease(release, env).stream()
@@ -297,6 +307,11 @@ public class ReleaseServiceImpl implements IReleaseService {
         release.setChangeDesc(StrUtil.isBlank(comment) ? "回滚到 " + previous.getId() : comment);
         release.setOperator(AuthUtil.getUserId());
         release.setDeployParams(previous.getDeployParams());
+        release.setDeployScriptMode(previous.getDeployScriptMode());
+        release.setDeployScriptPath(previous.getDeployScriptPath());
+        release.setDeployScriptCipher(previous.getDeployScriptCipher());
+        release.setDeployScriptShell(previous.getDeployScriptShell());
+        release.setContinueOnError(previous.getContinueOnError());
         release.setRollbackFrom(current.getId());
         releaseMapper.insert(release);
         createStages(release, env);
