@@ -17,6 +17,7 @@ import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
 import com.th.devops.api.entity.RunTask;
+import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.ExecutorTypeEnum;
 import com.th.devops.api.enums.NotifyEventEnum;
 import com.th.devops.api.enums.RunStatusEnum;
@@ -45,6 +46,7 @@ import com.th.devops.biz.pipeline.VariableResolver;
 import com.th.devops.biz.service.IApprovalService;
 import com.th.devops.biz.service.IDeployTargetService;
 import com.th.devops.biz.service.IEnvVariableService;
+import com.th.devops.biz.service.IReleaseService;
 import com.th.devops.biz.service.INotifyService;
 import com.th.devops.biz.util.LogUtil;
 import lombok.RequiredArgsConstructor;
@@ -81,6 +83,7 @@ public class RunOrchestrator {
     private final IEnvVariableService envVariableService;
     private final IDeployTargetService deployTargetService;
     private final IApprovalService approvalService;
+    private final IReleaseService releaseService;
     private final INotifyService notifyService;
     private final VariableResolver variableResolver;
     private final JenkinsJobSyncer jenkinsJobSyncer;
@@ -287,26 +290,37 @@ public class RunOrchestrator {
         if (type == null) {
             throw new IllegalStateException("阶段类型不合法");
         }
-        if (type == StageTypeEnum.APPROVAL) {
-            approvalService.createForRun(run, stage);
+        if (type == StageTypeEnum.ADMISSION) {
+            approvalService.createForRun(run, stage, admissionEnvId(run));
             run.setStatus(RunStatusEnum.WAITING_APPROVAL.getCode());
             runMapper.updateById(run);
             return;
         }
-        if (type != StageTypeEnum.DEPLOY && type != StageTypeEnum.SMOKE && type != StageTypeEnum.CUSTOM) {
+        if (type == StageTypeEnum.PRODUCTION_RELEASE) {
+            executeProductionRelease(run, stage);
+            return;
+        }
+        if (type != StageTypeEnum.DEPLOY_NON_PROD && type != StageTypeEnum.INTEGRATION_TEST) {
             throw new IllegalStateException("阶段类型[" + type.getDesc() + "]不支持平台执行");
         }
         Artifact artifact = artifactMapper.selectOne(Wrappers.<Artifact>lambdaQuery()
                 .eq(Artifact::getRunId, run.getId()).last("limit 1"));
         Map<String, Object> targetConfig = Map.of();
         Map<String, Object> deployParams = Map.of();
-        if (type == StageTypeEnum.DEPLOY) {
+        if (type == StageTypeEnum.DEPLOY_NON_PROD) {
             if (artifact == null) {
                 throw new IllegalStateException("未找到本次运行登记的制品，无法部署");
             }
-            Long envId = run.getEnvId();
+            Long envId = stageEnvId(run, stage);
             if (envId == null) {
-                throw new IllegalStateException("部署阶段未选择环境");
+                throw new IllegalStateException("部署阶段未绑定环境");
+            }
+            Env env = envMapper.selectById(envId);
+            if (env == null) {
+                throw new IllegalStateException("部署环境不存在");
+            }
+            if (EnvTypeEnum.PROD.getCode().equals(env.getType())) {
+                throw new IllegalStateException("部署非生产阶段不能绑定生产环境");
             }
             AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
                     .eq(AppEnv::getAppId, run.getAppId()).eq(AppEnv::getEnvId, envId));
@@ -329,7 +343,6 @@ public class RunOrchestrator {
         List<String> secrets = secretValues(run);
         List<RunTask> tasks = runTaskMapper.selectList(Wrappers.<RunTask>lambdaQuery()
                 .eq(RunTask::getStageId, stage.getId()).orderByAsc(RunTask::getId));
-        boolean anyFailed = false;
         boolean stageFailed = false;
         boolean stageContinueOnFail = stageContinue(run, stage.getStageKey());
         for (RunTask task : tasks) {
@@ -364,9 +377,7 @@ public class RunOrchestrator {
                     DevopsConst.LOG_SEGMENT_MAX_BYTES));
             runTaskMapper.updateById(task);
             if (!result.isSuccess()) {
-                anyFailed = true;
                 if (taskContinue(run, stage.getStageKey(), task.getTaskKey())) {
-                    // 任务级失败继续：不推动阶段失败
                     continue;
                 }
                 if (stageContinueOnFail) {
@@ -380,6 +391,67 @@ public class RunOrchestrator {
         }
         finishStage(stage, !stageFailed, stageFailed ? "存在失败任务" : null);
         advance(run.getId());
+    }
+
+    /**
+     * 生产发布阶段：只提交发布单，实际部署/审批/回滚仍由 M6 发布流程执行
+     *
+     * @param run   运行
+     * @param stage 生产发布阶段
+     */
+    private void executeProductionRelease(Run run, RunStage stage) {
+        Artifact artifact = artifactMapper.selectOne(Wrappers.<Artifact>lambdaQuery()
+                .eq(Artifact::getRunId, run.getId()).last("limit 1"));
+        if (artifact == null) {
+            throw new IllegalStateException("未找到本次运行登记的制品，无法提交发布单");
+        }
+        Long envId = stageEnvId(run, stage);
+        if (envId == null) {
+            throw new IllegalStateException("生产发布阶段未绑定环境");
+        }
+        Long releaseId = releaseService.createFromRun(run, envId, artifact, "流水线生产发布 run#" + run.getId());
+        Date now = new Date();
+        RunTask task = new RunTask();
+        task.setRunId(run.getId());
+        task.setStageId(stage.getId());
+        task.setTaskKey("release");
+        task.setPlugin("release");
+        task.setParams(JsonUtil.toJson(Map.of("envId", envId, "releaseId", releaseId)));
+        task.setStatus(StageStatusEnum.SUCCESS.getCode());
+        task.setExitCode(0);
+        task.setStartedAt(now);
+        task.setFinishedAt(now);
+        task.setDuration(0);
+        task.setLogSegment("已提交发布单 #" + releaseId + "，后续审批/部署请在发布中心跟踪");
+        runTaskMapper.insert(task);
+        finishStage(stage, true, null);
+        advance(run.getId());
+    }
+
+    /**
+     * 准入阶段使用的审批环境：优先生产发布阶段绑定的环境，未配置时退回运行环境
+     *
+     * @param run 运行
+     * @return 环境id
+     */
+    private Long admissionEnvId(Run run) {
+        PipelineDefinition definition = parseDefinition(run.getDefinition());
+        if (definition.getStages() != null) {
+            Long prodEnvId = definition.getStages().stream()
+                    .filter(item -> StageTypeEnum.PRODUCTION_RELEASE.getCode().equals(item.getType()))
+                    .map(StageDef::getEnvId)
+                    .filter(ObjUtil::isNotEmpty)
+                    .findFirst().orElse(null);
+            if (prodEnvId != null) {
+                return prodEnvId;
+            }
+        }
+        return run.getEnvId();
+    }
+
+    private Long stageEnvId(Run run, RunStage stage) {
+        StageDef stageDef = stageDefs(parseDefinition(run.getDefinition())).get(stage.getStageKey());
+        return stageDef != null && stageDef.getEnvId() != null ? stageDef.getEnvId() : run.getEnvId();
     }
 
     private void finishStage(RunStage stage, boolean success, String error) {

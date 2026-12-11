@@ -50,17 +50,17 @@ const DEFAULT_TASKS: Record<number, TaskDef> = {
   1: { key: "t1", plugin: "git-checkout", with: {}, timeout: 300, continueOnFail: false },
   2: { key: "t1", plugin: "maven-build", with: { goal: "clean package -DskipTests" }, timeout: 1200, continueOnFail: false },
   3: { key: "t1", plugin: "maven-build", with: { goal: "test" }, timeout: 1200, continueOnFail: false },
-  4: {
+  4: { key: "t1", plugin: "sonar-scan", with: { projectKey: "" }, timeout: 900, continueOnFail: false },
+  5: {
     key: "t1",
     plugin: "coverage-check",
     with: { minLine: 80, reportPath: "target/site/jacoco/jacoco.xml" },
     timeout: 300,
     continueOnFail: false,
   },
-  5: { key: "t1", plugin: "image-push", with: { image: "" }, timeout: 900, continueOnFail: false },
-  6: { key: "t1", plugin: "k8s-deploy", with: { workload: "", container: "app" }, timeout: 600, continueOnFail: false },
-  7: { key: "t1", plugin: "http-check", with: { url: "", expectStatus: 200 }, timeout: 300, continueOnFail: false },
-  9: { key: "t1", plugin: "shell", with: { script: "echo hello" }, timeout: 300, continueOnFail: false },
+  6: { key: "t1", plugin: "image-push", with: { image: "" }, timeout: 900, continueOnFail: false },
+  7: { key: "t1", plugin: "k8s-deploy", with: { workload: "", container: "app" }, timeout: 600, continueOnFail: false },
+  8: { key: "t1", plugin: "http-check", with: { url: "", expectStatus: 200 }, timeout: 300, continueOnFail: false },
 };
 
 export default function PipelineDesignPage() {
@@ -153,11 +153,11 @@ export default function PipelineDesignPage() {
     const stage: StageDef = {
       key,
       name: "新阶段",
-      type: 9,
+      type: 1,
       executor: 1,
       dependsOn: [],
       continueOnFail: false,
-      tasks: [{ ...DEFAULT_TASKS[9] }],
+      tasks: [{ ...DEFAULT_TASKS[1] }],
       position: { x: 120, y: 80 + nodes.length * 110 },
     };
     setNodes((current) => [
@@ -165,7 +165,7 @@ export default function PipelineDesignPage() {
       {
         id: key,
         position: stage.position!,
-        data: { label: `${STAGE_TYPE[9]} · ${stage.name}`, stage },
+        data: { label: `${STAGE_TYPE[1]} · ${stage.name}`, stage },
         style: NODE_STYLE,
       },
     ]);
@@ -182,8 +182,8 @@ export default function PipelineDesignPage() {
   const changeType = (type: number) => {
     if (!selectedStage) return;
     const executor = defaultExecutor(type, selectedStage.executor);
-    const tasks = type === 8 ? [] : [{ ...(DEFAULT_TASKS[type] ?? DEFAULT_TASKS[9]) }];
-    updateStage({ type, executor, tasks, envId: type === 6 ? selectedStage.envId : undefined });
+    const tasks = [9, 10].includes(type) ? [] : [{ ...(DEFAULT_TASKS[type] ?? DEFAULT_TASKS[1]) }];
+    updateStage({ type, executor, tasks, envId: undefined });
   };
 
   const buildDefinition = (): PipelineDefinition => toDefinition(nodes, edges, variables);
@@ -347,17 +347,19 @@ export default function PipelineDesignPage() {
               <Form.Item label="执行体">
                 <Select
                   value={selectedStage.executor}
-                  disabled={selectedStage.type !== 9}
+                  disabled
                   onChange={(value) => updateStage({ executor: value })}
                   options={Object.entries(EXECUTOR_TYPE).map(([value, label]) => ({ value: Number(value), label }))}
                 />
               </Form.Item>
-              {selectedStage.type === 6 && (
+              {[7, 10].includes(selectedStage.type) && (
                 <Form.Item label="部署环境" required>
                   <Select
                     value={selectedStage.envId}
                     onChange={(value) => updateStage({ envId: value })}
-                    options={envs.map((env) => ({ value: env.id, label: `${env.name}（${env.code}）` }))}
+                    options={envs
+                      .filter((env) => (selectedStage.type === 7 ? env.type !== 3 : env.type === 3))
+                      .map((env) => ({ value: env.id, label: `${env.name}（${env.code}）` }))}
                   />
                 </Form.Item>
               )}
@@ -368,7 +370,14 @@ export default function PipelineDesignPage() {
                 />
               </Form.Item>
 
-              {selectedStage.type !== 8 && (
+              {[9, 10].includes(selectedStage.type) && (
+                <p style={{ color: "var(--th-text-muted)", fontSize: 12 }}>
+                  {selectedStage.type === 9
+                    ? "准入阶段由平台审批状态机执行，无需配置任务"
+                    : "生产发布阶段只提交发布单，实际部署、审批与回滚在发布中心完成"}
+                </p>
+              )}
+              {![9, 10].includes(selectedStage.type) && (
                 <>
                   <Divider titlePlacement="start" plain>
                     任务

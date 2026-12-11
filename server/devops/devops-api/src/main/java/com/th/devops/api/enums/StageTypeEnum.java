@@ -5,19 +5,23 @@ import lombok.Getter;
 
 /**
  * 阶段类型
+ *
+ * <p>固定 10 类：1–6 为 CI 段（Jenkins 执行），7–10 为 CD 段（平台执行）。
+ * 拉代码不再作为独立阶段，由「预检」阶段内的 git-checkout 任务完成。
  */
 @Getter
 @AllArgsConstructor
 public enum StageTypeEnum implements CodeDesc {
-    CHECKOUT(1, "拉代码", ExecutorTypeEnum.JENKINS),
+    PRECHECK(1, "预检", ExecutorTypeEnum.JENKINS),
     BUILD(2, "构建", ExecutorTypeEnum.JENKINS),
-    TEST(3, "单测", ExecutorTypeEnum.JENKINS),
-    QUALITY(4, "质量扫描", ExecutorTypeEnum.JENKINS),
-    ARTIFACT(5, "制品", ExecutorTypeEnum.JENKINS),
-    DEPLOY(6, "部署", ExecutorTypeEnum.PLATFORM),
-    SMOKE(7, "冒烟", ExecutorTypeEnum.PLATFORM),
-    APPROVAL(8, "审批", ExecutorTypeEnum.PLATFORM),
-    CUSTOM(9, "自定义", null);
+    UNIT_TEST(3, "单元测试", ExecutorTypeEnum.JENKINS),
+    STATIC_SCAN(4, "静态扫描", ExecutorTypeEnum.JENKINS),
+    QUALITY_GATE(5, "质量门禁", ExecutorTypeEnum.JENKINS),
+    ARTIFACT(6, "制品入库", ExecutorTypeEnum.JENKINS),
+    DEPLOY_NON_PROD(7, "部署非生产", ExecutorTypeEnum.PLATFORM),
+    INTEGRATION_TEST(8, "集成测试", ExecutorTypeEnum.PLATFORM),
+    ADMISSION(9, "准入", ExecutorTypeEnum.PLATFORM),
+    PRODUCTION_RELEASE(10, "生产发布", ExecutorTypeEnum.PLATFORM);
 
     private final Integer code;
     private final String desc;

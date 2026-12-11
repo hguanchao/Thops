@@ -9,7 +9,7 @@ function stage(key: string, type: number, executor: number, dependsOn: string[] 
     type,
     executor,
     dependsOn,
-    tasks: type === 8 ? [] : [{ key: "t1", plugin: "shell", with: {}, timeout: 300 }],
+    tasks: type === 9 || type === 10 ? [] : [{ key: "t1", plugin: "shell", with: {}, timeout: 300 }],
   };
 }
 
@@ -36,13 +36,13 @@ describe("validateDefinition", () => {
     expect(errors.some((item) => item.includes("开始节点"))).toBe(true);
   });
 
-  it("质量扫描只能 JENKINS", () => {
+  it("静态扫描只能 JENKINS", () => {
     const errors = validateDefinition(definition([stage("q", 4, 2)]));
     expect(errors.some((item) => item.includes("JENKINS"))).toBe(true);
   });
 
   it("部署阶段必须绑定环境", () => {
-    const errors = validateDefinition(definition([stage("d", 6, 2)]));
+    const errors = validateDefinition(definition([stage("d", 7, 2)]));
     expect(errors.some((item) => item.includes("绑定环境"))).toBe(true);
   });
 });

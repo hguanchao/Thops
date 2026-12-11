@@ -51,14 +51,14 @@ class DefinitionValidatorTest {
 
     @Test
     void rejectsQualityOnPlatform() {
-        StageDef quality = stage("quality", 4, 2);
+        StageDef quality = stage("quality", 5, 2);
         quality.setTasks(List.of(task("t1", "coverage-check", Map.of("reportPath", "jacoco.xml"))));
         assertThrows(ServiceException.class, () -> validator.validate(definition(quality)));
     }
 
     @Test
     void rejectsDeployWithoutEnv() {
-        StageDef deploy = stage("deploy", 6, 2);
+        StageDef deploy = stage("deploy", 7, 2);
         deploy.setTasks(List.of(task("t1", "k8s-deploy", Map.of("workload", "app"))));
         assertThrows(ServiceException.class, () -> validator.validate(definition(deploy)));
     }

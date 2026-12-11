@@ -55,15 +55,16 @@ export const TRIGGER_TYPE: Record<number, string> = {
 };
 
 export const STAGE_TYPE: Record<number, string> = {
-  1: "拉代码",
+  1: "预检",
   2: "构建",
-  3: "单测",
-  4: "质量扫描",
-  5: "制品",
-  6: "部署",
-  7: "冒烟",
-  8: "审批",
-  9: "自定义",
+  3: "单元测试",
+  4: "静态扫描",
+  5: "质量门禁",
+  6: "制品入库",
+  7: "部署非生产",
+  8: "集成测试",
+  9: "准入",
+  10: "生产发布",
 };
 
 export const EXECUTOR_TYPE: Record<number, string> = {

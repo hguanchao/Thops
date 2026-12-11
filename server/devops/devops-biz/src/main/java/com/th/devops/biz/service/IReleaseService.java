@@ -3,6 +3,8 @@ package com.th.devops.biz.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.th.devops.api.dto.ReleaseSubmitDTO;
 import com.th.devops.api.dto.query.ReleaseQuery;
+import com.th.devops.api.entity.Artifact;
+import com.th.devops.api.entity.Run;
 import com.th.devops.api.vo.ReleaseDetailVO;
 import com.th.devops.api.vo.ReleaseVO;
 
@@ -18,6 +20,17 @@ public interface IReleaseService {
      * @return 发布id
      */
     Long submit(ReleaseSubmitDTO body);
+
+    /**
+     * 流水线生产发布阶段创建发布单
+     *
+     * @param run       来源运行
+     * @param envId     生产环境id
+     * @param artifact  本次运行制品
+     * @param changeDesc 变更说明
+     * @return 发布单id
+     */
+    Long createFromRun(Run run, Long envId, Artifact artifact, String changeDesc);
 
     /**
      * 审批通过

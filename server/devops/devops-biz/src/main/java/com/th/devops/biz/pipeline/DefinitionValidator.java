@@ -70,8 +70,9 @@ public class DefinitionValidator {
             if (stage.getContinueOnFail() == null) {
                 stage.setContinueOnFail(false);
             }
-            if (type == StageTypeEnum.DEPLOY && stage.getEnvId() == null) {
-                throw new ServiceException("部署阶段[" + stage.getName() + "]必须绑定环境");
+            if ((type == StageTypeEnum.DEPLOY_NON_PROD || type == StageTypeEnum.PRODUCTION_RELEASE)
+                    && stage.getEnvId() == null) {
+                throw new ServiceException("阶段[" + stage.getName() + "]必须绑定环境");
             }
             pluginRegistry.validateStage(stage);
         }

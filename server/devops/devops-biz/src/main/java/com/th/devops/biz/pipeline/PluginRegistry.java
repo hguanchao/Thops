@@ -48,7 +48,8 @@ public class PluginRegistry {
             throw new ServiceException("阶段[" + stage.getKey() + "]类型不合法");
         }
         if (stage.getTasks() == null || stage.getTasks().isEmpty()) {
-            if (stageType == StageTypeEnum.APPROVAL) {
+            // 准入与生产发布由平台状态机/发布单完成，不需要任务
+            if (stageType == StageTypeEnum.ADMISSION || stageType == StageTypeEnum.PRODUCTION_RELEASE) {
                 return;
             }
             throw new ServiceException("阶段[" + stage.getName() + "]至少需要一个任务");

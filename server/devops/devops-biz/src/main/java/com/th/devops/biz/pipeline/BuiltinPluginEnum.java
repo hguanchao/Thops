@@ -13,7 +13,7 @@ import java.util.List;
 @AllArgsConstructor
 public enum BuiltinPluginEnum {
 
-    GIT_CHECKOUT("git-checkout", "拉取代码", List.of(StageTypeEnum.CHECKOUT),
+    GIT_CHECKOUT("git-checkout", "拉取代码", List.of(StageTypeEnum.PRECHECK),
             """
                     {"type":"object","properties":{
                       "depth":{"type":"integer","minimum":1},
@@ -21,7 +21,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    MAVEN_BUILD("maven-build", "Maven 构建", List.of(StageTypeEnum.BUILD, StageTypeEnum.TEST),
+    MAVEN_BUILD("maven-build", "Maven 构建", List.of(StageTypeEnum.BUILD, StageTypeEnum.UNIT_TEST),
             """
                     {"type":"object","required":["goal"],"properties":{
                       "goal":{"type":"string"},
@@ -29,7 +29,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    NODE_BUILD("node-build", "Node 构建", List.of(StageTypeEnum.BUILD, StageTypeEnum.TEST),
+    NODE_BUILD("node-build", "Node 构建", List.of(StageTypeEnum.BUILD, StageTypeEnum.UNIT_TEST),
             """
                     {"type":"object","required":["command"],"properties":{
                       "command":{"type":"string"},
@@ -55,7 +55,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    SONAR_SCAN("sonar-scan", "Sonar 扫描", List.of(StageTypeEnum.QUALITY),
+    SONAR_SCAN("sonar-scan", "Sonar 扫描", List.of(StageTypeEnum.STATIC_SCAN),
             """
                     {"type":"object","required":["projectKey"],"properties":{
                       "projectKey":{"type":"string"},
@@ -63,7 +63,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    SEMGREP_SCAN("semgrep-scan", "Semgrep SAST", List.of(StageTypeEnum.QUALITY),
+    SEMGREP_SCAN("semgrep-scan", "Semgrep SAST", List.of(StageTypeEnum.STATIC_SCAN),
             """
                     {"type":"object","properties":{
                       "config":{"type":"string"},
@@ -71,7 +71,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    TRIVY_SCAN("trivy-scan", "Trivy 漏洞扫描", List.of(StageTypeEnum.QUALITY),
+    TRIVY_SCAN("trivy-scan", "Trivy 漏洞扫描", List.of(StageTypeEnum.STATIC_SCAN, StageTypeEnum.QUALITY_GATE),
             """
                     {"type":"object","required":["target"],"properties":{
                       "target":{"type":"string","enum":["image","fs","repo"]},
@@ -81,7 +81,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    COVERAGE_CHECK("coverage-check", "覆盖率门禁", List.of(StageTypeEnum.QUALITY),
+    COVERAGE_CHECK("coverage-check", "覆盖率门禁", List.of(StageTypeEnum.QUALITY_GATE),
             """
                     {"type":"object","required":["reportPath"],"properties":{
                       "minLine":{"type":"number","minimum":0,"maximum":100},
@@ -90,7 +90,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    SSH_DEPLOY("ssh-deploy", "SSH 部署", List.of(StageTypeEnum.DEPLOY),
+    SSH_DEPLOY("ssh-deploy", "SSH 部署", List.of(StageTypeEnum.DEPLOY_NON_PROD),
             """
                     {"type":"object","required":["script"],"properties":{
                       "targetId":{"type":"integer"},
@@ -99,7 +99,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    DOCKER_DEPLOY("docker-deploy", "Docker 部署", List.of(StageTypeEnum.DEPLOY),
+    DOCKER_DEPLOY("docker-deploy", "Docker 部署", List.of(StageTypeEnum.DEPLOY_NON_PROD),
             """
                     {"type":"object","required":["container"],"properties":{
                       "targetId":{"type":"integer"},
@@ -110,7 +110,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    K8S_DEPLOY("k8s-deploy", "K8s 部署", List.of(StageTypeEnum.DEPLOY),
+    K8S_DEPLOY("k8s-deploy", "K8s 部署", List.of(StageTypeEnum.DEPLOY_NON_PROD),
             """
                     {"type":"object","required":["workload"],"properties":{
                       "targetId":{"type":"integer"},
@@ -120,7 +120,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    HTTP_CHECK("http-check", "HTTP 冒烟", List.of(StageTypeEnum.SMOKE),
+    HTTP_CHECK("http-check", "HTTP 检查", List.of(StageTypeEnum.INTEGRATION_TEST),
             """
                     {"type":"object","required":["url"],"properties":{
                       "url":{"type":"string"},
@@ -129,7 +129,7 @@ public enum BuiltinPluginEnum {
                     }}
                     """),
 
-    SHELL("shell", "Shell 脚本", List.of(StageTypeEnum.CUSTOM),
+    SHELL("shell", "Shell 脚本", List.of(StageTypeEnum.INTEGRATION_TEST),
             """
                     {"type":"object","required":["script"],"properties":{
                       "script":{"type":"string"}

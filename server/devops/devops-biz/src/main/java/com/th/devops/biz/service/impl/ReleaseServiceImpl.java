@@ -20,6 +20,7 @@ import com.th.devops.api.entity.Artifact;
 import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.GateResult;
 import com.th.devops.api.entity.Release;
+import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.ReleaseStage;
 import com.th.devops.api.enums.ApprovalStatusEnum;
 import com.th.devops.api.enums.ApprovalTypeEnum;
@@ -151,6 +152,60 @@ public class ReleaseServiceImpl implements IReleaseService {
             updateStageStatus(release.getId(), "approval", StageStatusEnum.FAILED, gateError);
             return release.getId();
         }
+        if (requireApproval) {
+            release.setStatus(ReleaseStatusEnum.PENDING_APPROVAL.getCode());
+            releaseMapper.updateById(release);
+            updateStageStatus(release.getId(), "approval", StageStatusEnum.RUNNING, null);
+            approvalService.createForRelease(release, env);
+        } else {
+            updateStageStatus(release.getId(), "approval", StageStatusEnum.SKIPPED, null);
+            startAfterCommit(release.getId());
+        }
+        return release.getId();
+    }
+
+    /**
+     * 流水线生产发布阶段生成发布单
+     *
+     * <p>流水线已通过「准入」阶段，此处不再重复校验晋级制品与 staging 门禁；
+     * 发布单仍沿用 M6 的环境审批、部署、回滚与发布门禁流程。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long createFromRun(Run run, Long envId, Artifact artifact, String changeDesc) {
+        App app = appMapper.selectById(run.getAppId());
+        if (app == null) {
+            throw new ServiceException("应用不存在");
+        }
+        if (artifact == null || !app.getId().equals(artifact.getAppId())) {
+            throw new ServiceException("运行制品不存在或不属于该应用");
+        }
+        Env env = envMapper.selectById(envId);
+        if (env == null) {
+            throw new ServiceException("发布环境不存在");
+        }
+        if (!EnvTypeEnum.PROD.getCode().equals(env.getType())) {
+            throw new ServiceException("生产发布阶段只能绑定生产环境");
+        }
+        AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
+                .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, envId));
+        if (appEnv == null) {
+            throw new ServiceException("应用未绑定该环境或未配置部署目标");
+        }
+        checkWindow(env);
+        Release release = new Release();
+        release.setAppId(app.getId());
+        release.setEnvId(envId);
+        release.setArtifactId(artifact.getId());
+        release.setType(ReleaseTypeEnum.RELEASE.getCode());
+        release.setStatus(ReleaseStatusEnum.APPROVED.getCode());
+        release.setStrategy(1);
+        release.setChangeDesc(StrUtil.isBlank(changeDesc) ? "流水线生产发布" : changeDesc);
+        release.setOperator(run.getTriggerUser());
+        release.setDeployParams(appEnv.getDeployParams());
+        releaseMapper.insert(release);
+        createStages(release, env);
+        boolean requireApproval = env.getRequireApproval() != null && env.getRequireApproval() == 1;
         if (requireApproval) {
             release.setStatus(ReleaseStatusEnum.PENDING_APPROVAL.getCode());
             releaseMapper.updateById(release);

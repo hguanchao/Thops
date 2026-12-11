@@ -69,9 +69,9 @@ public class ApprovalServiceImpl implements IApprovalService {
     }
 
     @Override
-    public void createForRun(Run run, RunStage stage) {
-        // 运行内审批沿用环境审批人配置
-        Env env = run.getEnvId() == null ? null : envMapper.selectById(run.getEnvId());
+    public void createForRun(Run run, RunStage stage, Long envId) {
+        // 运行内审批沿用环境审批人配置；准入阶段优先取生产发布阶段的环境
+        Env env = envId == null ? null : envMapper.selectById(envId);
         List<ApproverConfig> configs = parseConfigs(env == null ? null : env.getApproverConfig());
         int total = Math.max(configs.size(), 1);
         createLevel(null, run.getId(), stage.getStageKey(), ApprovalTypeEnum.RUN.getCode(), 1, total, configs);

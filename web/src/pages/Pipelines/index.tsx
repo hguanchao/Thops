@@ -32,8 +32,8 @@ const DEFAULT_DEFINITION = {
   variables: [],
   stages: [
     {
-      key: "checkout",
-      name: "拉取代码",
+      key: "precheck",
+      name: "预检",
       type: 1,
       executor: 1,
       dependsOn: [],
@@ -45,7 +45,7 @@ const DEFAULT_DEFINITION = {
       name: "构建",
       type: 2,
       executor: 1,
-      dependsOn: ["checkout"],
+      dependsOn: ["precheck"],
       continueOnFail: false,
       tasks: [
         {

@@ -485,7 +485,7 @@ COMMENT ON COLUMN dev_run_stage.id IS '主键id';
 COMMENT ON COLUMN dev_run_stage.run_id IS '运行id';
 COMMENT ON COLUMN dev_run_stage.stage_key IS '阶段标识，对应 DSL 中 stage.key';
 COMMENT ON COLUMN dev_run_stage.stage_name IS '阶段名称';
-COMMENT ON COLUMN dev_run_stage.stage_type IS '阶段类型 1=拉代码 2=构建 3=单测 4=质量扫描 5=制品 6=部署 7=冒烟 8=审批 9=自定义';
+COMMENT ON COLUMN dev_run_stage.stage_type IS '阶段类型 1=预检 2=构建 3=单元测试 4=静态扫描 5=质量门禁 6=制品入库 7=部署非生产 8=集成测试 9=准入 10=生产发布';
 COMMENT ON COLUMN dev_run_stage.executor IS '执行体 1=JENKINS 2=PLATFORM';
 COMMENT ON COLUMN dev_run_stage.status IS '阶段状态 0=未开始 1=运行中 2=成功 3=失败 4=已跳过 5=已取消';
 COMMENT ON COLUMN dev_run_stage.build_no IS 'Jenkins 构建号';

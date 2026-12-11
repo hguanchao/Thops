@@ -21,6 +21,7 @@ import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.PipelineVersion;
 import com.th.devops.api.enums.AppStatusEnum;
+import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.StageTypeEnum;
 import com.th.devops.api.vo.PipelineDetailVO;
 import com.th.devops.api.vo.PipelineVO;
@@ -251,10 +252,19 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
     private void validateDefinition(PipelineDefinition definition) {
         definitionValidator.validate(definition);
         for (StageDef stage : definition.getStages()) {
-            if (StageTypeEnum.DEPLOY.getCode().equals(stage.getType())) {
+            StageTypeEnum stageType = StageTypeEnum.of(stage.getType());
+            if (stageType == StageTypeEnum.DEPLOY_NON_PROD || stageType == StageTypeEnum.PRODUCTION_RELEASE) {
                 Env env = envMapper.selectById(stage.getEnvId());
                 if (env == null) {
-                    throw new ServiceException("部署阶段[" + stage.getName() + "]绑定的环境不存在");
+                    throw new ServiceException("阶段[" + stage.getName() + "]绑定的环境不存在");
+                }
+                if (stageType == StageTypeEnum.DEPLOY_NON_PROD
+                        && EnvTypeEnum.PROD.getCode().equals(env.getType())) {
+                    throw new ServiceException("部署非生产阶段[" + stage.getName() + "]不能绑定生产环境");
+                }
+                if (stageType == StageTypeEnum.PRODUCTION_RELEASE
+                        && !EnvTypeEnum.PROD.getCode().equals(env.getType())) {
+                    throw new ServiceException("生产发布阶段[" + stage.getName() + "]必须绑定生产环境");
                 }
             }
         }

@@ -32,7 +32,7 @@ public interface IApprovalService {
      * @param run   运行
      * @param stage 阶段
      */
-    void createForRun(Run run, RunStage stage);
+    void createForRun(Run run, RunStage stage, Long envId);
 
     /**
      * 创建门禁豁免审批

@@ -16,22 +16,22 @@ export function validateDefinition(definition: PipelineDefinition): string[] {
       errors.push(`阶段标识重复：${stage.key}`);
     }
     keys.add(stage.key);
-    if (![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(stage.type)) {
+    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(stage.type)) {
       errors.push(`阶段[${stage.name}]类型不合法`);
     }
     if (![1, 2].includes(stage.executor)) {
       errors.push(`阶段[${stage.name}]执行体不合法`);
     }
-    if ([1, 2, 3, 4, 5].includes(stage.type) && stage.executor !== 1) {
+    if ([1, 2, 3, 4, 5, 6].includes(stage.type) && stage.executor !== 1) {
       errors.push(`阶段[${stage.name}]属于 CI 段，只能由 JENKINS 执行`);
     }
-    if ([6, 7, 8].includes(stage.type) && stage.executor !== 2) {
+    if ([7, 8, 9, 10].includes(stage.type) && stage.executor !== 2) {
       errors.push(`阶段[${stage.name}]属于 CD 段，只能由 PLATFORM 执行`);
     }
-    if (stage.type === 6 && !stage.envId) {
-      errors.push(`部署阶段[${stage.name}]必须绑定环境`);
+    if ([7, 10].includes(stage.type) && !stage.envId) {
+      errors.push(`阶段[${stage.name}]必须绑定环境`);
     }
-    if (stage.type !== 8 && (stage.tasks?.length ?? 0) === 0) {
+    if (![9, 10].includes(stage.type) && (stage.tasks?.length ?? 0) === 0) {
       errors.push(`阶段[${stage.name}]至少需要一个任务`);
     }
   }
@@ -78,10 +78,10 @@ export function validateDefinition(definition: PipelineDefinition): string[] {
 
 /** 阶段类型切换时给出默认任务，避免保存时才暴露空任务 */
 export function defaultExecutor(type: number, current: number): number {
-  if ([1, 2, 3, 4, 5].includes(type)) {
+  if ([1, 2, 3, 4, 5, 6].includes(type)) {
     return 1;
   }
-  if ([6, 7, 8].includes(type)) {
+  if ([7, 8, 9, 10].includes(type)) {
     return 2;
   }
   return current;

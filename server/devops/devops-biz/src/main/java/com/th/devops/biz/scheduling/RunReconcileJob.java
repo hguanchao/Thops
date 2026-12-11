@@ -66,7 +66,7 @@ public class RunReconcileJob {
             return;
         }
         if (run.getStatus() != null && run.getStatus() == 5
-                && Integer.valueOf(8).equals(stage.getStageType())) {
+                && Integer.valueOf(9).equals(stage.getStageType())) {
             // 等待审批属于正常停留，不能按超时失败处理
             return;
         }
@@ -74,7 +74,7 @@ public class RunReconcileJob {
             long wait = stage.getStartedAt() == null ? 0
                     : (System.currentTimeMillis() - stage.getStartedAt().getTime()) / 1000;
             long limit = Integer.valueOf(1).equals(stage.getExecutor())
-                    || Integer.valueOf(8).equals(stage.getStageType())
+                    || Integer.valueOf(9).equals(stage.getStageType())
                     ? DevopsConst.RECONCILE_STALE_SECONDS : DevopsConst.RECONCILE_FAIL_SECONDS;
             if (wait > limit) {
                 failStage(stage, run.getId(), "阶段长时间未开始执行，判定失败");

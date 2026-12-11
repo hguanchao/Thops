@@ -140,11 +140,13 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
             return null;
         }
         PipelineDefinition definition = pipelineService.getDefinition(pipeline.getId(), null).definition();
-        Long deployEnvId = deployEnvId(definition);
-        if (deployEnvId != null && appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery()
-                .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, deployEnvId)) == 0) {
-            log.warn("Webhook run skipped, app env not bound, appId={}, envId={}", app.getId(), deployEnvId);
-            return null;
+        Long deployEnvId = firstPlatformEnvId(definition);
+        for (Long stageEnvId : platformEnvIds(definition)) {
+            if (appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery()
+                    .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, stageEnvId)) == 0) {
+                log.warn("Webhook run skipped, app env not bound, appId={}, envId={}", app.getId(), stageEnvId);
+                return null;
+            }
         }
         Long exists = count(Wrappers.<Run>lambdaQuery()
                 .eq(Run::getPipelineId, pipeline.getId())
@@ -165,18 +167,16 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         IPipelineService.PipelineVersionDefinition versionDefinition =
                 pipelineService.getDefinition(pipeline.getId(), null);
         PipelineDefinition definition = versionDefinition.definition();
-        Long deployEnvId = deployEnvId(definition);
-        if (deployEnvId != null) {
-            if (envId == null) {
-                throw new ServiceException("流水线包含部署阶段，必须选择环境");
-            }
-            Env env = envMapper.selectById(envId);
+        Long platformEnvId = firstPlatformEnvId(definition);
+        Long effectiveEnvId = envId == null ? platformEnvId : envId;
+        for (Long stageEnvId : platformEnvIds(definition)) {
+            Env env = envMapper.selectById(stageEnvId);
             if (env == null) {
-                throw new ServiceException("环境不存在");
+                throw new ServiceException("流水线绑定的环境不存在");
             }
             if (appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery()
-                    .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, envId)) == 0) {
-                throw new ServiceException("应用未绑定该环境");
+                    .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, stageEnvId)) == 0) {
+                throw new ServiceException("应用未绑定环境[" + env.getName() + "]");
             }
         }
         Run run = new Run();
@@ -189,7 +189,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         run.setCommitSha(commitSha);
         run.setCommitMessage(commitMessage);
         run.setBranch(branch);
-        run.setEnvId(envId);
+        run.setEnvId(effectiveEnvId);
         run.setStatus(RunStatusEnum.QUEUED.getCode());
         run.setDefinition(JsonUtil.toJson(definition));
         run.setQueuedAt(new Date());
@@ -552,15 +552,21 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         return app;
     }
 
-    private Long deployEnvId(PipelineDefinition definition) {
+    private Long firstPlatformEnvId(PipelineDefinition definition) {
+        return platformEnvIds(definition).stream().findFirst().orElse(null);
+    }
+
+    private List<Long> platformEnvIds(PipelineDefinition definition) {
         if (definition == null || definition.getStages() == null) {
-            return null;
+            return List.of();
         }
         return definition.getStages().stream()
-                .filter(stage -> StageTypeEnum.DEPLOY.getCode().equals(stage.getType()))
+                .filter(stage -> StageTypeEnum.DEPLOY_NON_PROD.getCode().equals(stage.getType())
+                        || StageTypeEnum.PRODUCTION_RELEASE.getCode().equals(stage.getType()))
                 .map(StageDef::getEnvId)
                 .filter(ObjUtil::isNotEmpty)
-                .findFirst().orElse(null);
+                .distinct()
+                .toList();
     }
 
     private PipelineDefinition parseDefinition(String json) {
