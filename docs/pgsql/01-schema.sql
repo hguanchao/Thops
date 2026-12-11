@@ -421,3 +421,27 @@ COMMENT ON COLUMN sys_user_role.update_time IS '更新时间';
 COMMENT ON COLUMN sys_user_role.is_deleted IS '是否删除 0=否 1=是';
 
 CREATE INDEX idx_sys_user_role_role_id ON sys_user_role (role_id);
+
+-- ----------------------------------------------------------------------------
+-- 常用查询索引（列表、树、登录后权限装载）
+-- ----------------------------------------------------------------------------
+CREATE INDEX IF NOT EXISTS idx_sys_config_code ON sys_config (code);
+CREATE INDEX IF NOT EXISTS idx_sys_config_tenant_id ON sys_config (tenant_id);
+
+CREATE INDEX IF NOT EXISTS idx_sys_dept_parent_sort ON sys_dept (parent_id, sort);
+CREATE INDEX IF NOT EXISTS idx_sys_dept_code ON sys_dept (code);
+
+CREATE INDEX IF NOT EXISTS idx_sys_dict_code ON sys_dict (code);
+CREATE INDEX IF NOT EXISTS idx_sys_dict_parent_sort ON sys_dict (parent_id, sort);
+
+CREATE INDEX IF NOT EXISTS idx_sys_menu_parent_sort ON sys_menu (parent_id, sort);
+
+CREATE INDEX IF NOT EXISTS idx_sys_post_code ON sys_post (code);
+
+CREATE INDEX IF NOT EXISTS idx_sys_role_code ON sys_role (code);
+CREATE INDEX IF NOT EXISTS idx_sys_role_status ON sys_role (status);
+
+CREATE INDEX IF NOT EXISTS idx_sys_user_dept_id ON sys_user (dept_id);
+CREATE INDEX IF NOT EXISTS idx_sys_user_status ON sys_user (status);
+
+CREATE INDEX IF NOT EXISTS idx_sys_tenant_code ON sys_tenant (code);

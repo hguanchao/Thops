@@ -23,11 +23,15 @@ public class EnvVariable extends BaseEntity {
     private String groupCode;
 
     /**
-     * 变量名，数据库列名 key 为保留字，显式映射
+     * 变量名
      */
-    @TableField("key")
+    @TableField("var_key")
     private String key;
 
+    /**
+     * 变量值密文
+     */
+    @TableField("var_value_cipher")
     private String valueCipher;
 
     /**

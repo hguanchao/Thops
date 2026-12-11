@@ -1,5 +1,6 @@
 package com.th.devops.api.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.th.common.jdbc.base.BaseEntity;
@@ -35,8 +36,9 @@ public class NotifyChannel extends BaseEntity {
     private String secretCipher;
 
     /**
-     * 订阅事件，逗号分隔的事件编码
+     * 订阅事件编码，逗号分隔，空表示全部
      */
+    @TableField("event_codes")
     private String events;
 
     /**

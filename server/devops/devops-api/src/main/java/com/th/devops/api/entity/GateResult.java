@@ -1,5 +1,6 @@
 package com.th.devops.api.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.th.common.jdbc.base.BaseEntity;
@@ -40,6 +41,7 @@ public class GateResult extends BaseEntity {
     /**
      * 比较符 >= <= ==
      */
+    @TableField("compare_operator")
     private String operator;
 
     private BigDecimal threshold;

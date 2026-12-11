@@ -1,5 +1,6 @@
 package com.th.devops.api.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.th.common.jdbc.base.BaseEntity;
@@ -29,6 +30,10 @@ public class Artifact extends BaseEntity {
 
     private String digest;
 
+    /**
+     * 镜像大小（字节）
+     */
+    @TableField("size_bytes")
     private Long size;
 
     private String commitSha;

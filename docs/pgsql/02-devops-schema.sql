@@ -1,14 +1,18 @@
 -- ----------------------------------------------------------------------------
 -- Thops CI/CD 业务域表结构（PostgreSQL 16）
 --
--- 约定（与 docs/设计文档.md §6.2 一致）：
---   1. 主键 bigint，雪花 ID 由应用生成（MP assign_id）。
---   2. 状态列 smallint，枚举 code 与 thops-devops-api 的 enums 一致。
---   3. 结构化配置 jsonb；加密凭据存 text（AES-GCM 整段密文），避免 jsonb 拒收非 JSON 明文。
---   4. 时间 timestamp(0)，逻辑删除 is_deleted smallint。
---   5. 业务表均带 create_user/create_time/update_user/update_time/is_deleted。
+-- 命名与字段规范：
+--   1. 表名 snake_case，业务表统一 dev_ 前缀；主键统一 id。
+--   2. 外键字段统一 {对象}_id；状态字段统一 {对象}_status 或 status；时间字段统一 *_time / *_at。
+--   3. 主键 bigint，雪花 ID 由应用生成（MyBatis-Plus assign_id）。
+--   4. 状态、布尔语义统一 smallint（避免 boolean 与 Java Integer 映射不一致）。
+--   5. 结构化配置统一 jsonb；加密凭据统一 text（AES-GCM 整段密文，不存 jsonb）。
+--   6. 时间统一 timestamp(0)；金额/指标统一 numeric；时长统一 duration_seconds（秒）。
+--   7. 所有表、所有字段必须有 COMMENT ON，便于 DBeaver / Navicat / information_schema 直接查看。
+--   8. 逻辑删除统一 is_deleted（0=否，1=是）；业务唯一索引均带 WHERE is_deleted = 0。
+--   9. 必备索引：外键列、列表过滤列、状态收敛列、时间排序列；唯一索引前缀已覆盖的列不重复建索引。
 --
--- 使用方式：
+-- 执行方式：
 --   psql -d thops -f 02-devops-schema.sql
 -- ----------------------------------------------------------------------------
 
@@ -30,13 +34,24 @@ CREATE TABLE IF NOT EXISTS dev_project (
     create_time     timestamp(0),
     update_user     bigint,
     update_time     timestamp(0),
-    is_deleted      smallint     DEFAULT 0,
+    is_deleted      smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_project PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_project IS '项目表';
+COMMENT ON COLUMN dev_project.id IS '主键id';
+COMMENT ON COLUMN dev_project.code IS '项目编码，全局唯一';
+COMMENT ON COLUMN dev_project.name IS '项目名称';
+COMMENT ON COLUMN dev_project.description IS '项目描述';
 COMMENT ON COLUMN dev_project.max_concurrency IS '项目并发运行配额';
 COMMENT ON COLUMN dev_project.max_artifact_mb IS '制品大小上限(MB)';
+COMMENT ON COLUMN dev_project.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_project.create_time IS '创建时间';
+COMMENT ON COLUMN dev_project.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_project.update_time IS '更新时间';
+COMMENT ON COLUMN dev_project.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_project_code ON dev_project (code) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_project_create_time ON dev_project (create_time DESC);
 
 -- ----------------------------------------------------------------------------
 -- dev_repo 代码源
@@ -53,12 +68,25 @@ CREATE TABLE IF NOT EXISTS dev_repo (
     create_time    timestamp(0),
     update_user    bigint,
     update_time    timestamp(0),
-    is_deleted     smallint      DEFAULT 0,
+    is_deleted     smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_repo PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_repo IS '代码源接入表';
-COMMENT ON COLUMN dev_repo.type IS '类型 1=GITHUB 2=GITEE 3=GITLAB';
-COMMENT ON COLUMN dev_repo.token_cipher IS 'AccessToken AES-GCM 密文';
+COMMENT ON COLUMN dev_repo.id IS '主键id';
+COMMENT ON COLUMN dev_repo.name IS '代码源名称';
+COMMENT ON COLUMN dev_repo.type IS '代码源类型 1=GITHUB 2=GITEE 3=GITLAB';
+COMMENT ON COLUMN dev_repo.url IS '仓库地址，如 https://github.com/owner/repo.git';
+COMMENT ON COLUMN dev_repo.token_cipher IS 'AccessToken 的 AES-GCM 密文';
+COMMENT ON COLUMN dev_repo.default_branch IS '默认分支';
+COMMENT ON COLUMN dev_repo.remark IS '备注';
+COMMENT ON COLUMN dev_repo.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_repo.create_time IS '创建时间';
+COMMENT ON COLUMN dev_repo.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_repo.update_time IS '更新时间';
+COMMENT ON COLUMN dev_repo.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE INDEX IF NOT EXISTS idx_dev_repo_type ON dev_repo (type);
+CREATE INDEX IF NOT EXISTS idx_dev_repo_create_time ON dev_repo (create_time DESC);
 
 -- ----------------------------------------------------------------------------
 -- dev_app 应用
@@ -80,16 +108,34 @@ CREATE TABLE IF NOT EXISTS dev_app (
     create_time      timestamp(0),
     update_user      bigint,
     update_time      timestamp(0),
-    is_deleted       smallint      DEFAULT 0,
+    is_deleted       smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_app PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_app IS '应用表';
+COMMENT ON COLUMN dev_app.id IS '主键id';
+COMMENT ON COLUMN dev_app.project_id IS '归属项目id';
 COMMENT ON COLUMN dev_app.code IS '应用编码，全局唯一且不可变';
+COMMENT ON COLUMN dev_app.name IS '应用名称';
+COMMENT ON COLUMN dev_app.repo_id IS '绑定的代码源id，可空';
+COMMENT ON COLUMN dev_app.default_branch IS '默认分支';
 COMMENT ON COLUMN dev_app.build_type IS '构建类型 1=MAVEN 2=NODE 3=DOCKERFILE';
+COMMENT ON COLUMN dev_app.owner_id IS '负责人用户id';
+COMMENT ON COLUMN dev_app.description IS '应用描述';
 COMMENT ON COLUMN dev_app.status IS '状态 1=启用 0=停用 2=归档';
-COMMENT ON COLUMN dev_app.webhook_cipher IS 'webhook 密钥 AES-GCM 密文';
+COMMENT ON COLUMN dev_app.main_pipeline_id IS '主流水线id，用于手动触发默认带出';
+COMMENT ON COLUMN dev_app.webhook_cipher IS 'webhook 密钥的 AES-GCM 密文';
+COMMENT ON COLUMN dev_app.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_app.create_time IS '创建时间';
+COMMENT ON COLUMN dev_app.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_app.update_time IS '更新时间';
+COMMENT ON COLUMN dev_app.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_app_code ON dev_app (code) WHERE is_deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_dev_app_project ON dev_app (project_id);
+CREATE INDEX IF NOT EXISTS idx_dev_app_project_id ON dev_app (project_id);
+CREATE INDEX IF NOT EXISTS idx_dev_app_repo_id ON dev_app (repo_id);
+CREATE INDEX IF NOT EXISTS idx_dev_app_owner_id ON dev_app (owner_id);
+CREATE INDEX IF NOT EXISTS idx_dev_app_status ON dev_app (status);
+CREATE INDEX IF NOT EXISTS idx_dev_app_main_pipeline_id ON dev_app (main_pipeline_id);
 
 -- ----------------------------------------------------------------------------
 -- dev_app_member 应用成员
@@ -103,42 +149,65 @@ CREATE TABLE IF NOT EXISTS dev_app_member (
     create_time timestamp(0),
     update_user bigint,
     update_time timestamp(0),
-    is_deleted  smallint    DEFAULT 0,
+    is_deleted  smallint    NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_app_member PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_app_member IS '应用成员表';
-COMMENT ON COLUMN dev_app_member.role IS '角色 OWNER/DEV/RELEASE';
+COMMENT ON COLUMN dev_app_member.id IS '主键id';
+COMMENT ON COLUMN dev_app_member.app_id IS '应用id';
+COMMENT ON COLUMN dev_app_member.user_id IS '用户id';
+COMMENT ON COLUMN dev_app_member.role IS '成员角色 OWNER=负责人 DEV=开发 RELEASE=发布经理';
+COMMENT ON COLUMN dev_app_member.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_app_member.create_time IS '创建时间';
+COMMENT ON COLUMN dev_app_member.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_app_member.update_time IS '更新时间';
+COMMENT ON COLUMN dev_app_member.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_app_member ON dev_app_member (app_id, user_id) WHERE is_deleted = 0;
-CREATE INDEX IF NOT EXISTS idx_dev_app_member_user ON dev_app_member (user_id);
+CREATE INDEX IF NOT EXISTS idx_dev_app_member_user_id ON dev_app_member (user_id);
+CREATE INDEX IF NOT EXISTS idx_dev_app_member_app_role ON dev_app_member (app_id, role);
 
 -- ----------------------------------------------------------------------------
 -- dev_env 环境
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_env (
-    id              bigint       NOT NULL,
-    code            varchar(32)  NOT NULL,
-    name            varchar(64)  NOT NULL,
-    type            smallint     NOT NULL,
-    require_approval smallint    NOT NULL DEFAULT 0,
-    release_window  varchar(64),
-    approver_config jsonb,
-    gate_config     jsonb,
-    sort            integer      DEFAULT 1,
-    status          smallint     NOT NULL DEFAULT 1,
-    create_user     bigint,
-    create_time     timestamp(0),
-    update_user     bigint,
-    update_time     timestamp(0),
-    is_deleted      smallint     DEFAULT 0,
+    id               bigint       NOT NULL,
+    code             varchar(32)  NOT NULL,
+    name             varchar(64)  NOT NULL,
+    type             smallint     NOT NULL,
+    require_approval smallint     NOT NULL DEFAULT 0,
+    release_window   varchar(64),
+    approver_config  jsonb,
+    gate_config      jsonb,
+    sort             integer      NOT NULL DEFAULT 1,
+    status           smallint     NOT NULL DEFAULT 1,
+    create_user      bigint,
+    create_time      timestamp(0),
+    update_user      bigint,
+    update_time      timestamp(0),
+    is_deleted       smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_env PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_env IS '环境表';
-COMMENT ON COLUMN dev_env.type IS '类型 1=DEV 2=STAGING 3=PROD';
+COMMENT ON COLUMN dev_env.id IS '主键id';
+COMMENT ON COLUMN dev_env.code IS '环境编码，全局唯一';
+COMMENT ON COLUMN dev_env.name IS '环境名称';
+COMMENT ON COLUMN dev_env.type IS '环境类型 1=DEV 2=STAGING 3=PROD';
 COMMENT ON COLUMN dev_env.require_approval IS '是否需要审批 0=否 1=是';
-COMMENT ON COLUMN dev_env.release_window IS '发布窗口 HH:mm-HH:mm';
-COMMENT ON COLUMN dev_env.approver_config IS '审批流配置 [{type:USER/ROLE,ids:[]}]';
-COMMENT ON COLUMN dev_env.gate_config IS '发布门禁 [{metric,operator,threshold,promql}]';
+COMMENT ON COLUMN dev_env.release_window IS '发布窗口，格式 HH:mm-HH:mm';
+COMMENT ON COLUMN dev_env.approver_config IS '审批流配置 JSON，格式 [{type:USER/ROLE,ids:[]}]';
+COMMENT ON COLUMN dev_env.gate_config IS '发布门禁配置 JSON，格式 [{metric,operator,threshold,promql}]';
+COMMENT ON COLUMN dev_env.sort IS '排序值，越小越靠前';
+COMMENT ON COLUMN dev_env.status IS '状态 1=正常 0=停用';
+COMMENT ON COLUMN dev_env.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_env.create_time IS '创建时间';
+COMMENT ON COLUMN dev_env.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_env.update_time IS '更新时间';
+COMMENT ON COLUMN dev_env.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_env_code ON dev_env (code) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_env_type_status ON dev_env (type, status);
+CREATE INDEX IF NOT EXISTS idx_dev_env_sort ON dev_env (sort);
 
 -- ----------------------------------------------------------------------------
 -- dev_deploy_target 部署目标
@@ -155,36 +224,62 @@ CREATE TABLE IF NOT EXISTS dev_deploy_target (
     create_time   timestamp(0),
     update_user   bigint,
     update_time   timestamp(0),
-    is_deleted    smallint     DEFAULT 0,
+    is_deleted    smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_deploy_target PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_deploy_target IS '部署目标表';
-COMMENT ON COLUMN dev_deploy_target.type IS '类型 1=SSH 2=DOCKER 3=K8S';
-COMMENT ON COLUMN dev_deploy_target.config_cipher IS '配置 JSON 的 AES-GCM 密文（SSH:host/port/user/password/key；DOCKER:host；K8S:kubeconfig）';
-CREATE INDEX IF NOT EXISTS idx_dev_deploy_target_env ON dev_deploy_target (env_id);
+COMMENT ON COLUMN dev_deploy_target.id IS '主键id';
+COMMENT ON COLUMN dev_deploy_target.env_id IS '所属环境id';
+COMMENT ON COLUMN dev_deploy_target.name IS '部署目标名称';
+COMMENT ON COLUMN dev_deploy_target.type IS '部署目标类型 1=SSH 2=DOCKER 3=K8S';
+COMMENT ON COLUMN dev_deploy_target.config_cipher IS '配置 JSON 的 AES-GCM 密文（SSH:host/port/username/password/privateKey；DOCKER:host；K8S:kubeconfig）';
+COMMENT ON COLUMN dev_deploy_target.remark IS '备注';
+COMMENT ON COLUMN dev_deploy_target.status IS '状态 1=正常 0=停用';
+COMMENT ON COLUMN dev_deploy_target.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_deploy_target.create_time IS '创建时间';
+COMMENT ON COLUMN dev_deploy_target.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_deploy_target.update_time IS '更新时间';
+COMMENT ON COLUMN dev_deploy_target.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE INDEX IF NOT EXISTS idx_dev_deploy_target_env_id ON dev_deploy_target (env_id);
+CREATE INDEX IF NOT EXISTS idx_dev_deploy_target_env_status ON dev_deploy_target (env_id, status);
+CREATE INDEX IF NOT EXISTS idx_dev_deploy_target_type ON dev_deploy_target (type);
 
 -- ----------------------------------------------------------------------------
 -- dev_env_variable 环境变量
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_env_variable (
-    id           bigint       NOT NULL,
-    env_id       bigint       NOT NULL,
-    group_code   varchar(64)  NOT NULL DEFAULT 'default',
-    key          varchar(128) NOT NULL,
-    value_cipher text,
-    secret       smallint     NOT NULL DEFAULT 0,
-    remark       varchar(255),
-    create_user  bigint,
-    create_time  timestamp(0),
-    update_user  bigint,
-    update_time  timestamp(0),
-    is_deleted   smallint     DEFAULT 0,
+    id               bigint       NOT NULL,
+    env_id           bigint       NOT NULL,
+    group_code       varchar(64)  NOT NULL DEFAULT 'default',
+    var_key          varchar(128) NOT NULL,
+    var_value_cipher text,
+    secret           smallint     NOT NULL DEFAULT 0,
+    remark           varchar(255),
+    create_user      bigint,
+    create_time      timestamp(0),
+    update_user      bigint,
+    update_time      timestamp(0),
+    is_deleted       smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_env_variable PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_env_variable IS '环境变量表';
-COMMENT ON COLUMN dev_env_variable.group_code IS '变量组编码，用于复用';
-COMMENT ON COLUMN dev_env_variable.secret IS '是否敏感 0=否 1=是';
-CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_env_variable ON dev_env_variable (env_id, group_code, key) WHERE is_deleted = 0;
+COMMENT ON COLUMN dev_env_variable.id IS '主键id';
+COMMENT ON COLUMN dev_env_variable.env_id IS '所属环境id';
+COMMENT ON COLUMN dev_env_variable.group_code IS '变量组编码，用于变量组复用';
+COMMENT ON COLUMN dev_env_variable.var_key IS '变量名';
+COMMENT ON COLUMN dev_env_variable.var_value_cipher IS '变量值的 AES-GCM 密文';
+COMMENT ON COLUMN dev_env_variable.secret IS '是否敏感变量 0=否 1=是';
+COMMENT ON COLUMN dev_env_variable.remark IS '备注';
+COMMENT ON COLUMN dev_env_variable.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_env_variable.create_time IS '创建时间';
+COMMENT ON COLUMN dev_env_variable.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_env_variable.update_time IS '更新时间';
+COMMENT ON COLUMN dev_env_variable.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_env_variable
+    ON dev_env_variable (env_id, group_code, var_key) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_env_variable_group_code ON dev_env_variable (group_code);
 
 -- ----------------------------------------------------------------------------
 -- dev_app_env 应用-环境绑定
@@ -199,13 +294,24 @@ CREATE TABLE IF NOT EXISTS dev_app_env (
     create_time   timestamp(0),
     update_user   bigint,
     update_time   timestamp(0),
-    is_deleted    smallint    DEFAULT 0,
+    is_deleted    smallint    NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_app_env PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_app_env IS '应用-环境绑定表';
-COMMENT ON COLUMN dev_app_env.target_id IS '默认部署目标，为空时取环境下第一个目标';
-COMMENT ON COLUMN dev_app_env.deploy_params IS '部署参数（namespace/workload/container/targetDir/ports/env 等）';
+COMMENT ON COLUMN dev_app_env.id IS '主键id';
+COMMENT ON COLUMN dev_app_env.app_id IS '应用id';
+COMMENT ON COLUMN dev_app_env.env_id IS '环境id';
+COMMENT ON COLUMN dev_app_env.target_id IS '默认部署目标id，可空';
+COMMENT ON COLUMN dev_app_env.deploy_params IS '部署参数 JSON（namespace/workload/container/targetDir/smokeUrl 等）';
+COMMENT ON COLUMN dev_app_env.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_app_env.create_time IS '创建时间';
+COMMENT ON COLUMN dev_app_env.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_app_env.update_time IS '更新时间';
+COMMENT ON COLUMN dev_app_env.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_app_env ON dev_app_env (app_id, env_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_app_env_env_id ON dev_app_env (env_id);
+CREATE INDEX IF NOT EXISTS idx_dev_app_env_target_id ON dev_app_env (target_id);
 
 -- ----------------------------------------------------------------------------
 -- dev_pipeline 流水线
@@ -223,13 +329,27 @@ CREATE TABLE IF NOT EXISTS dev_pipeline (
     create_time     timestamp(0),
     update_user     bigint,
     update_time     timestamp(0),
-    is_deleted      smallint     DEFAULT 0,
+    is_deleted      smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_pipeline PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_pipeline IS '流水线表';
+COMMENT ON COLUMN dev_pipeline.id IS '主键id';
+COMMENT ON COLUMN dev_pipeline.app_id IS '所属应用id';
+COMMENT ON COLUMN dev_pipeline.code IS '流水线编码，应用内唯一，用于 Jenkins job 名';
+COMMENT ON COLUMN dev_pipeline.name IS '流水线名称';
 COMMENT ON COLUMN dev_pipeline.status IS '状态 1=启用 0=停用';
-COMMENT ON COLUMN dev_pipeline.trigger_config IS '触发规则 [{eventType,branchPattern,pathFilter}]';
+COMMENT ON COLUMN dev_pipeline.current_version IS '当前版本号';
+COMMENT ON COLUMN dev_pipeline.description IS '流水线描述';
+COMMENT ON COLUMN dev_pipeline.trigger_config IS '触发规则 JSON，格式 [{eventType,branchPattern,pathFilter}]';
+COMMENT ON COLUMN dev_pipeline.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_pipeline.create_time IS '创建时间';
+COMMENT ON COLUMN dev_pipeline.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_pipeline.update_time IS '更新时间';
+COMMENT ON COLUMN dev_pipeline.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_pipeline_code ON dev_pipeline (app_id, code) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_pipeline_app_status ON dev_pipeline (app_id, status);
+CREATE INDEX IF NOT EXISTS idx_dev_pipeline_status ON dev_pipeline (status);
 
 -- ----------------------------------------------------------------------------
 -- dev_pipeline_version 流水线版本
@@ -245,106 +365,190 @@ CREATE TABLE IF NOT EXISTS dev_pipeline_version (
     create_time timestamp(0),
     update_user bigint,
     update_time timestamp(0),
-    is_deleted  smallint    DEFAULT 0,
+    is_deleted  smallint    NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_pipeline_version PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_pipeline_version IS '流水线版本快照表';
-CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_pipeline_version ON dev_pipeline_version (pipeline_id, version) WHERE is_deleted = 0;
+COMMENT ON COLUMN dev_pipeline_version.id IS '主键id';
+COMMENT ON COLUMN dev_pipeline_version.pipeline_id IS '流水线id';
+COMMENT ON COLUMN dev_pipeline_version.version IS '版本号，从 1 递增';
+COMMENT ON COLUMN dev_pipeline_version.definition IS '编排 DSL JSON 快照';
+COMMENT ON COLUMN dev_pipeline_version.locked IS '是否锁定 0=否 1=是，锁定版本用于生产发布';
+COMMENT ON COLUMN dev_pipeline_version.remark IS '版本备注';
+COMMENT ON COLUMN dev_pipeline_version.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_pipeline_version.create_time IS '创建时间';
+COMMENT ON COLUMN dev_pipeline_version.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_pipeline_version.update_time IS '更新时间';
+COMMENT ON COLUMN dev_pipeline_version.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_pipeline_version
+    ON dev_pipeline_version (pipeline_id, version) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_pipeline_version_locked ON dev_pipeline_version (pipeline_id, locked);
 
 -- ----------------------------------------------------------------------------
 -- dev_run 运行
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_run (
-    id             bigint        NOT NULL,
-    app_id         bigint        NOT NULL,
-    pipeline_id    bigint        NOT NULL,
-    version        integer       NOT NULL,
-    trigger_type   smallint      NOT NULL,
-    trigger_user   bigint,
+    id              bigint        NOT NULL,
+    app_id          bigint        NOT NULL,
+    pipeline_id     bigint        NOT NULL,
+    version         integer       NOT NULL,
+    trigger_type    smallint      NOT NULL,
+    trigger_user    bigint,
     trigger_account varchar(64),
-    commit_sha     varchar(64),
-    commit_message varchar(1000),
-    branch         varchar(128),
-    env_id         bigint,
-    status         smallint      NOT NULL DEFAULT 0,
-    definition     jsonb,
-    build_no       integer,
-    queued_at      timestamp(0),
-    started_at     timestamp(0),
-    finished_at    timestamp(0),
-    duration       integer,
-    error_msg      varchar(2000),
-    delivery_id    varchar(128),
-    create_user    bigint,
-    create_time    timestamp(0),
-    update_user    bigint,
-    update_time    timestamp(0),
-    is_deleted     smallint      DEFAULT 0,
+    commit_sha      varchar(64),
+    commit_message  varchar(1000),
+    branch          varchar(128),
+    env_id          bigint,
+    status          smallint      NOT NULL DEFAULT 0,
+    definition      jsonb,
+    build_no        integer,
+    queued_at       timestamp(0),
+    started_at      timestamp(0),
+    finished_at     timestamp(0),
+    duration_seconds integer,
+    error_msg       varchar(2000),
+    delivery_id     varchar(128),
+    create_user     bigint,
+    create_time     timestamp(0),
+    update_user     bigint,
+    update_time     timestamp(0),
+    is_deleted      smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_run PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_run IS '流水线运行表';
+COMMENT ON COLUMN dev_run.id IS '主键id';
+COMMENT ON COLUMN dev_run.app_id IS '应用id';
+COMMENT ON COLUMN dev_run.pipeline_id IS '流水线id';
+COMMENT ON COLUMN dev_run.version IS '运行时使用的流水线版本号';
 COMMENT ON COLUMN dev_run.trigger_type IS '触发方式 1=PUSH 2=MR 3=MANUAL 4=TAG';
-COMMENT ON COLUMN dev_run.status IS '状态 0=排队 1=运行中 2=成功 3=失败 4=已取消 5=等待审批';
+COMMENT ON COLUMN dev_run.trigger_user IS '触发人用户id，自动触发为空';
+COMMENT ON COLUMN dev_run.trigger_account IS '触发人账号或代码提交人';
+COMMENT ON COLUMN dev_run.commit_sha IS '提交SHA';
+COMMENT ON COLUMN dev_run.commit_message IS '提交信息';
+COMMENT ON COLUMN dev_run.branch IS '分支或 Tag 名';
+COMMENT ON COLUMN dev_run.env_id IS '发布环境id，可空';
+COMMENT ON COLUMN dev_run.status IS '运行状态 0=排队 1=运行中 2=成功 3=失败 4=已取消 5=等待审批';
+COMMENT ON COLUMN dev_run.definition IS '运行时流水线 DSL 快照';
+COMMENT ON COLUMN dev_run.build_no IS 'Jenkins 构建号，用于日志与轮询兜底';
+COMMENT ON COLUMN dev_run.queued_at IS '进入排队时间';
+COMMENT ON COLUMN dev_run.started_at IS '开始执行时间';
+COMMENT ON COLUMN dev_run.finished_at IS '结束时间';
+COMMENT ON COLUMN dev_run.duration_seconds IS '总耗时(秒)';
+COMMENT ON COLUMN dev_run.error_msg IS '失败原因';
+COMMENT ON COLUMN dev_run.delivery_id IS 'Webhook 投递id，用于追溯';
+COMMENT ON COLUMN dev_run.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_run.create_time IS '创建时间';
+COMMENT ON COLUMN dev_run.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_run.update_time IS '更新时间';
+COMMENT ON COLUMN dev_run.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE INDEX IF NOT EXISTS idx_dev_run_pipeline_created ON dev_run (pipeline_id, create_time DESC);
 CREATE INDEX IF NOT EXISTS idx_dev_run_app_created ON dev_run (app_id, create_time DESC);
 CREATE INDEX IF NOT EXISTS idx_dev_run_status ON dev_run (status);
--- 同一 commit 同一流水线的自动触发只允许一次，手动触发可重跑
-CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_run_commit_auto ON dev_run (pipeline_id, commit_sha, trigger_type)
+CREATE INDEX IF NOT EXISTS idx_dev_run_app_status ON dev_run (app_id, status);
+CREATE INDEX IF NOT EXISTS idx_dev_run_branch ON dev_run (branch);
+CREATE INDEX IF NOT EXISTS idx_dev_run_commit_sha ON dev_run (commit_sha);
+CREATE INDEX IF NOT EXISTS idx_dev_run_status_queued ON dev_run (status, queued_at);
+CREATE INDEX IF NOT EXISTS idx_dev_run_create_time ON dev_run (create_time DESC);
+-- 同一 commit 同一流水线的自动触发只允许一次；手动触发可重跑
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_run_commit_auto
+    ON dev_run (pipeline_id, commit_sha, trigger_type)
     WHERE trigger_type IN (1, 2, 4) AND is_deleted = 0;
 
 -- ----------------------------------------------------------------------------
 -- dev_run_stage 运行阶段
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_run_stage (
-    id          bigint        NOT NULL,
-    run_id      bigint        NOT NULL,
-    stage_key   varchar(64)   NOT NULL,
-    stage_name  varchar(128)  NOT NULL,
-    stage_type  smallint      NOT NULL,
-    executor    smallint      NOT NULL,
-    status      smallint      NOT NULL DEFAULT 0,
-    build_no    integer,
-    order_num   integer       NOT NULL DEFAULT 0,
-    started_at  timestamp(0),
-    finished_at timestamp(0),
-    duration    integer,
-    error_msg   varchar(2000),
-    create_user bigint,
-    create_time timestamp(0),
-    update_user bigint,
-    update_time timestamp(0),
-    is_deleted  smallint      DEFAULT 0,
+    id              bigint        NOT NULL,
+    run_id          bigint        NOT NULL,
+    stage_key       varchar(64)   NOT NULL,
+    stage_name      varchar(128)  NOT NULL,
+    stage_type      smallint      NOT NULL,
+    executor        smallint      NOT NULL,
+    status          smallint      NOT NULL DEFAULT 0,
+    build_no        integer,
+    order_num       integer       NOT NULL DEFAULT 0,
+    started_at      timestamp(0),
+    finished_at     timestamp(0),
+    duration_seconds integer,
+    error_msg       varchar(2000),
+    create_user     bigint,
+    create_time     timestamp(0),
+    update_user     bigint,
+    update_time     timestamp(0),
+    is_deleted      smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_run_stage PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_run_stage IS '运行阶段表';
-COMMENT ON COLUMN dev_run_stage.status IS '状态 0=未开始 1=运行中 2=成功 3=失败 4=跳过 5=已取消';
+COMMENT ON COLUMN dev_run_stage.id IS '主键id';
+COMMENT ON COLUMN dev_run_stage.run_id IS '运行id';
+COMMENT ON COLUMN dev_run_stage.stage_key IS '阶段标识，对应 DSL 中 stage.key';
+COMMENT ON COLUMN dev_run_stage.stage_name IS '阶段名称';
+COMMENT ON COLUMN dev_run_stage.stage_type IS '阶段类型 1=拉代码 2=构建 3=单测 4=质量扫描 5=制品 6=部署 7=冒烟 8=审批 9=自定义';
+COMMENT ON COLUMN dev_run_stage.executor IS '执行体 1=JENKINS 2=PLATFORM';
+COMMENT ON COLUMN dev_run_stage.status IS '阶段状态 0=未开始 1=运行中 2=成功 3=失败 4=已跳过 5=已取消';
+COMMENT ON COLUMN dev_run_stage.build_no IS 'Jenkins 构建号';
+COMMENT ON COLUMN dev_run_stage.order_num IS '阶段顺序号';
+COMMENT ON COLUMN dev_run_stage.started_at IS '开始时间';
+COMMENT ON COLUMN dev_run_stage.finished_at IS '结束时间';
+COMMENT ON COLUMN dev_run_stage.duration_seconds IS '耗时(秒)';
+COMMENT ON COLUMN dev_run_stage.error_msg IS '失败原因';
+COMMENT ON COLUMN dev_run_stage.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_run_stage.create_time IS '创建时间';
+COMMENT ON COLUMN dev_run_stage.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_run_stage.update_time IS '更新时间';
+COMMENT ON COLUMN dev_run_stage.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_run_stage ON dev_run_stage (run_id, stage_key, build_no);
+CREATE INDEX IF NOT EXISTS idx_dev_run_stage_run_order ON dev_run_stage (run_id, order_num);
+CREATE INDEX IF NOT EXISTS idx_dev_run_stage_status_started ON dev_run_stage (status, started_at);
 
 -- ----------------------------------------------------------------------------
 -- dev_run_task 运行任务
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_run_task (
-    id          bigint       NOT NULL,
-    run_id      bigint       NOT NULL,
-    stage_id    bigint       NOT NULL,
-    task_key    varchar(64)  NOT NULL,
-    plugin      varchar(64)  NOT NULL,
-    params      jsonb,
-    status      smallint     NOT NULL DEFAULT 0,
-    exit_code   integer,
-    log_segment text,
-    started_at  timestamp(0),
-    finished_at timestamp(0),
-    duration    integer,
-    create_user bigint,
-    create_time timestamp(0),
-    update_user bigint,
-    update_time timestamp(0),
-    is_deleted  smallint     DEFAULT 0,
+    id              bigint       NOT NULL,
+    run_id          bigint       NOT NULL,
+    stage_id        bigint       NOT NULL,
+    task_key        varchar(64)  NOT NULL,
+    plugin          varchar(64)  NOT NULL,
+    params          jsonb,
+    status          smallint     NOT NULL DEFAULT 0,
+    exit_code       integer,
+    log_segment     text,
+    started_at      timestamp(0),
+    finished_at     timestamp(0),
+    duration_seconds integer,
+    create_user     bigint,
+    create_time     timestamp(0),
+    update_user     bigint,
+    update_time     timestamp(0),
+    is_deleted      smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_run_task PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_run_task IS '运行任务表';
-CREATE INDEX IF NOT EXISTS idx_dev_run_task_stage ON dev_run_task (stage_id);
+COMMENT ON COLUMN dev_run_task.id IS '主键id';
+COMMENT ON COLUMN dev_run_task.run_id IS '运行id';
+COMMENT ON COLUMN dev_run_task.stage_id IS '阶段id';
+COMMENT ON COLUMN dev_run_task.task_key IS '任务标识，对应 DSL 中 task.key';
+COMMENT ON COLUMN dev_run_task.plugin IS '插件编码';
+COMMENT ON COLUMN dev_run_task.params IS '任务参数 JSON';
+COMMENT ON COLUMN dev_run_task.status IS '任务状态 0=未开始 1=运行中 2=成功 3=失败 4=已跳过 5=已取消';
+COMMENT ON COLUMN dev_run_task.exit_code IS '退出码';
+COMMENT ON COLUMN dev_run_task.log_segment IS '日志分段，单段不超过 200KB';
+COMMENT ON COLUMN dev_run_task.started_at IS '开始时间';
+COMMENT ON COLUMN dev_run_task.finished_at IS '结束时间';
+COMMENT ON COLUMN dev_run_task.duration_seconds IS '耗时(秒)';
+COMMENT ON COLUMN dev_run_task.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_run_task.create_time IS '创建时间';
+COMMENT ON COLUMN dev_run_task.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_run_task.update_time IS '更新时间';
+COMMENT ON COLUMN dev_run_task.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE INDEX IF NOT EXISTS idx_dev_run_task_stage_id ON dev_run_task (stage_id);
+CREATE INDEX IF NOT EXISTS idx_dev_run_task_run_id ON dev_run_task (run_id);
+CREATE INDEX IF NOT EXISTS idx_dev_run_task_status ON dev_run_task (status);
 
 -- ----------------------------------------------------------------------------
 -- dev_artifact 制品
@@ -357,7 +561,7 @@ CREATE TABLE IF NOT EXISTS dev_artifact (
     image       varchar(255)  NOT NULL,
     tag         varchar(128)  NOT NULL,
     digest      varchar(128)  NOT NULL,
-    size        bigint,
+    size_bytes  bigint,
     commit_sha  varchar(64),
     branch      varchar(128),
     promoted    smallint      NOT NULL DEFAULT 0,
@@ -365,105 +569,183 @@ CREATE TABLE IF NOT EXISTS dev_artifact (
     create_time timestamp(0),
     update_user bigint,
     update_time timestamp(0),
-    is_deleted  smallint      DEFAULT 0,
+    is_deleted  smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_artifact PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_artifact IS '制品表';
+COMMENT ON COLUMN dev_artifact.id IS '主键id';
+COMMENT ON COLUMN dev_artifact.app_id IS '应用id';
+COMMENT ON COLUMN dev_artifact.run_id IS '来源运行id';
+COMMENT ON COLUMN dev_artifact.registry IS '镜像仓库地址';
+COMMENT ON COLUMN dev_artifact.image IS '镜像名称';
+COMMENT ON COLUMN dev_artifact.tag IS '镜像tag';
+COMMENT ON COLUMN dev_artifact.digest IS '镜像digest';
+COMMENT ON COLUMN dev_artifact.size_bytes IS '镜像大小(字节)';
+COMMENT ON COLUMN dev_artifact.commit_sha IS '来源提交SHA';
+COMMENT ON COLUMN dev_artifact.branch IS '来源分支';
 COMMENT ON COLUMN dev_artifact.promoted IS '是否晋级 0=否 1=是';
-CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_artifact_run ON dev_artifact (run_id) WHERE run_id IS NOT NULL AND is_deleted = 0;
+COMMENT ON COLUMN dev_artifact.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_artifact.create_time IS '创建时间';
+COMMENT ON COLUMN dev_artifact.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_artifact.update_time IS '更新时间';
+COMMENT ON COLUMN dev_artifact.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_artifact_run
+    ON dev_artifact (run_id) WHERE run_id IS NOT NULL AND is_deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_dev_artifact_app_created ON dev_artifact (app_id, create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_artifact_app_promoted ON dev_artifact (app_id, promoted, create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_artifact_digest ON dev_artifact (digest);
 
 -- ----------------------------------------------------------------------------
 -- dev_release 发布单
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_release (
-    id            bigint        NOT NULL,
-    app_id        bigint        NOT NULL,
-    env_id        bigint        NOT NULL,
-    artifact_id   bigint        NOT NULL,
-    type          smallint      NOT NULL DEFAULT 1,
-    status        smallint      NOT NULL DEFAULT 1,
-    strategy      smallint      NOT NULL DEFAULT 1,
-    change_desc   varchar(1000),
-    operator      bigint,
-    deploy_params jsonb,
-    rollback_from bigint,
-    started_at    timestamp(0),
-    finished_at   timestamp(0),
-    duration      integer,
-    error_msg     varchar(2000),
-    create_user   bigint,
-    create_time   timestamp(0),
-    update_user   bigint,
-    update_time   timestamp(0),
-    is_deleted    smallint      DEFAULT 0,
+    id              bigint        NOT NULL,
+    app_id          bigint        NOT NULL,
+    env_id          bigint        NOT NULL,
+    artifact_id     bigint        NOT NULL,
+    type            smallint      NOT NULL DEFAULT 1,
+    status          smallint      NOT NULL DEFAULT 1,
+    strategy        smallint      NOT NULL DEFAULT 1,
+    change_desc     varchar(1000),
+    operator_id     bigint,
+    deploy_params   jsonb,
+    rollback_from   bigint,
+    started_at      timestamp(0),
+    finished_at     timestamp(0),
+    duration_seconds integer,
+    error_msg       varchar(2000),
+    create_user     bigint,
+    create_time     timestamp(0),
+    update_user     bigint,
+    update_time     timestamp(0),
+    is_deleted      smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_release PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_release IS '发布单表';
-COMMENT ON COLUMN dev_release.type IS '类型 1=RELEASE 2=ROLLBACK';
-COMMENT ON COLUMN dev_release.status IS '状态 0=草稿 1=待审批 2=审批通过 3=部署中 4=已部署 5=失败 6=已回滚 7=已拒绝 8=已过期 9=已取消';
-COMMENT ON COLUMN dev_release.strategy IS '策略 1=ROLLING 2=RESTART';
+COMMENT ON COLUMN dev_release.id IS '主键id';
+COMMENT ON COLUMN dev_release.app_id IS '应用id';
+COMMENT ON COLUMN dev_release.env_id IS '环境id';
+COMMENT ON COLUMN dev_release.artifact_id IS '制品id';
+COMMENT ON COLUMN dev_release.type IS '发布类型 1=RELEASE 2=ROLLBACK';
+COMMENT ON COLUMN dev_release.status IS '发布状态 0=草稿 1=待审批 2=审批通过 3=部署中 4=已部署 5=失败 6=已回滚 7=已拒绝 8=已过期 9=已取消';
+COMMENT ON COLUMN dev_release.strategy IS '发布策略 1=ROLLING 2=RESTART';
+COMMENT ON COLUMN dev_release.change_desc IS '变更说明';
+COMMENT ON COLUMN dev_release.operator_id IS '发起人用户id';
+COMMENT ON COLUMN dev_release.deploy_params IS '部署参数快照 JSON';
 COMMENT ON COLUMN dev_release.rollback_from IS '回滚来源发布单id';
+COMMENT ON COLUMN dev_release.started_at IS '开始时间';
+COMMENT ON COLUMN dev_release.finished_at IS '结束时间';
+COMMENT ON COLUMN dev_release.duration_seconds IS '耗时(秒)';
+COMMENT ON COLUMN dev_release.error_msg IS '失败原因';
+COMMENT ON COLUMN dev_release.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_release.create_time IS '创建时间';
+COMMENT ON COLUMN dev_release.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_release.update_time IS '更新时间';
+COMMENT ON COLUMN dev_release.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE INDEX IF NOT EXISTS idx_dev_release_app_env_status ON dev_release (app_id, env_id, status);
-CREATE INDEX IF NOT EXISTS idx_dev_release_artifact ON dev_release (artifact_id);
+CREATE INDEX IF NOT EXISTS idx_dev_release_artifact_id ON dev_release (artifact_id);
+CREATE INDEX IF NOT EXISTS idx_dev_release_status_created ON dev_release (status, create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_release_rollback_from ON dev_release (rollback_from);
+CREATE INDEX IF NOT EXISTS idx_dev_release_app_created ON dev_release (app_id, create_time DESC);
 
 -- ----------------------------------------------------------------------------
 -- dev_release_stage 发布阶段
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_release_stage (
-    id          bigint        NOT NULL,
-    release_id  bigint        NOT NULL,
-    stage_key   varchar(64)   NOT NULL,
-    stage_name  varchar(128)  NOT NULL,
-    status      smallint      NOT NULL DEFAULT 0,
-    order_num   integer       NOT NULL DEFAULT 0,
-    log_segment text,
-    started_at  timestamp(0),
-    finished_at timestamp(0),
-    duration    integer,
-    error_msg   varchar(2000),
-    create_user bigint,
-    create_time timestamp(0),
-    update_user bigint,
-    update_time timestamp(0),
-    is_deleted  smallint      DEFAULT 0,
+    id              bigint        NOT NULL,
+    release_id      bigint        NOT NULL,
+    stage_key       varchar(64)   NOT NULL,
+    stage_name      varchar(128)  NOT NULL,
+    status          smallint      NOT NULL DEFAULT 0,
+    order_num       integer       NOT NULL DEFAULT 0,
+    log_segment     text,
+    started_at      timestamp(0),
+    finished_at     timestamp(0),
+    duration_seconds integer,
+    error_msg       varchar(2000),
+    create_user     bigint,
+    create_time     timestamp(0),
+    update_user     bigint,
+    update_time     timestamp(0),
+    is_deleted      smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_release_stage PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_release_stage IS '发布阶段表';
-CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_release_stage ON dev_release_stage (release_id, stage_key) WHERE is_deleted = 0;
+COMMENT ON COLUMN dev_release_stage.id IS '主键id';
+COMMENT ON COLUMN dev_release_stage.release_id IS '发布单id';
+COMMENT ON COLUMN dev_release_stage.stage_key IS '阶段标识';
+COMMENT ON COLUMN dev_release_stage.stage_name IS '阶段名称';
+COMMENT ON COLUMN dev_release_stage.status IS '阶段状态 0=未开始 1=运行中 2=成功 3=失败 4=已跳过 5=已取消';
+COMMENT ON COLUMN dev_release_stage.order_num IS '阶段顺序号';
+COMMENT ON COLUMN dev_release_stage.log_segment IS '阶段日志';
+COMMENT ON COLUMN dev_release_stage.started_at IS '开始时间';
+COMMENT ON COLUMN dev_release_stage.finished_at IS '结束时间';
+COMMENT ON COLUMN dev_release_stage.duration_seconds IS '耗时(秒)';
+COMMENT ON COLUMN dev_release_stage.error_msg IS '失败原因';
+COMMENT ON COLUMN dev_release_stage.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_release_stage.create_time IS '创建时间';
+COMMENT ON COLUMN dev_release_stage.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_release_stage.update_time IS '更新时间';
+COMMENT ON COLUMN dev_release_stage.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_release_stage
+    ON dev_release_stage (release_id, stage_key) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_release_stage_release_order ON dev_release_stage (release_id, order_num);
+CREATE INDEX IF NOT EXISTS idx_dev_release_stage_status ON dev_release_stage (status);
 
 -- ----------------------------------------------------------------------------
 -- dev_gate_result 门禁结果
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_gate_result (
-    id          bigint        NOT NULL,
-    scope       smallint      NOT NULL,
-    run_id      bigint,
-    release_id  bigint,
-    stage_key   varchar(64),
-    task_key    varchar(64),
-    metric      smallint      NOT NULL,
-    operator    varchar(4)    NOT NULL,
-    threshold   numeric(18,4),
-    actual      numeric(18,4),
-    passed      smallint      NOT NULL,
-    source      varchar(16)   NOT NULL,
-    report_url  varchar(1000),
-    detail      jsonb,
-    create_user bigint,
-    create_time timestamp(0),
-    update_user bigint,
-    update_time timestamp(0),
-    is_deleted  smallint      DEFAULT 0,
+    id               bigint        NOT NULL,
+    scope            smallint      NOT NULL,
+    run_id           bigint,
+    release_id       bigint,
+    stage_key        varchar(64),
+    task_key         varchar(64),
+    metric           smallint      NOT NULL,
+    compare_operator varchar(4)    NOT NULL,
+    threshold        numeric(18,4),
+    actual           numeric(18,4),
+    passed           smallint      NOT NULL,
+    source           varchar(16)   NOT NULL,
+    report_url       varchar(1000),
+    detail           jsonb,
+    create_user      bigint,
+    create_time      timestamp(0),
+    update_user      bigint,
+    update_time      timestamp(0),
+    is_deleted       smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_gate_result PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_gate_result IS '门禁结果表';
-COMMENT ON COLUMN dev_gate_result.scope IS '范围 1=STAGE 2=RELEASE';
+COMMENT ON COLUMN dev_gate_result.id IS '主键id';
+COMMENT ON COLUMN dev_gate_result.scope IS '门禁范围 1=STAGE 构建期 2=RELEASE 发布期';
+COMMENT ON COLUMN dev_gate_result.run_id IS '运行id，构建期门禁使用';
+COMMENT ON COLUMN dev_gate_result.release_id IS '发布单id，发布期门禁使用';
+COMMENT ON COLUMN dev_gate_result.stage_key IS '阶段标识';
+COMMENT ON COLUMN dev_gate_result.task_key IS '任务标识';
 COMMENT ON COLUMN dev_gate_result.metric IS '指标 1=coverage 2=branch_coverage 3=quality_rating 4=critical_vuln 5=high_vuln 6=sast_finding 7=smoke 8=error_rate 9=p95 10=success_rate';
-COMMENT ON COLUMN dev_gate_result.operator IS '比较符 >= <= ==';
-COMMENT ON COLUMN dev_gate_result.source IS '来源 JENKINS/PLATFORM/EXEMPT';
-CREATE INDEX IF NOT EXISTS idx_dev_gate_result_run ON dev_gate_result (run_id);
-CREATE INDEX IF NOT EXISTS idx_dev_gate_result_release ON dev_gate_result (release_id);
+COMMENT ON COLUMN dev_gate_result.compare_operator IS '比较符 >=、<=、==';
+COMMENT ON COLUMN dev_gate_result.threshold IS '阈值';
+COMMENT ON COLUMN dev_gate_result.actual IS '实际值';
+COMMENT ON COLUMN dev_gate_result.passed IS '是否通过 0=否 1=是';
+COMMENT ON COLUMN dev_gate_result.source IS '结果来源 JENKINS/PLATFORM/EXEMPT';
+COMMENT ON COLUMN dev_gate_result.report_url IS '报告链接';
+COMMENT ON COLUMN dev_gate_result.detail IS '明细 JSON';
+COMMENT ON COLUMN dev_gate_result.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_gate_result.create_time IS '创建时间';
+COMMENT ON COLUMN dev_gate_result.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_gate_result.update_time IS '更新时间';
+COMMENT ON COLUMN dev_gate_result.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE INDEX IF NOT EXISTS idx_dev_gate_result_run_id ON dev_gate_result (run_id);
+CREATE INDEX IF NOT EXISTS idx_dev_gate_result_release_id ON dev_gate_result (release_id);
+CREATE INDEX IF NOT EXISTS idx_dev_gate_result_run_stage ON dev_gate_result (run_id, stage_key);
+CREATE INDEX IF NOT EXISTS idx_dev_gate_result_scope_passed ON dev_gate_result (scope, passed);
+CREATE INDEX IF NOT EXISTS idx_dev_gate_result_metric ON dev_gate_result (metric);
 
 -- ----------------------------------------------------------------------------
 -- dev_approval 审批
@@ -491,16 +773,39 @@ CREATE TABLE IF NOT EXISTS dev_approval (
     create_time     timestamp(0),
     update_user     bigint,
     update_time     timestamp(0),
-    is_deleted      smallint     DEFAULT 0,
+    is_deleted      smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_approval PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_approval IS '审批表';
-COMMENT ON COLUMN dev_approval.type IS '类型 1=RELEASE 2=EXEMPT';
-COMMENT ON COLUMN dev_approval.status IS '状态 0=待处理 1=通过 2=拒绝 3=过期';
+COMMENT ON COLUMN dev_approval.id IS '主键id';
+COMMENT ON COLUMN dev_approval.release_id IS '发布单id，发布审批使用';
+COMMENT ON COLUMN dev_approval.run_id IS '运行id，运行内审批使用';
+COMMENT ON COLUMN dev_approval.stage_key IS '运行内审批对应的阶段标识';
+COMMENT ON COLUMN dev_approval.type IS '审批类型 1=RELEASE 发布审批 2=EXEMPT 门禁豁免 3=RUN 流水线审批';
+COMMENT ON COLUMN dev_approval.status IS '审批状态 0=待处理 1=通过 2=拒绝 3=过期';
+COMMENT ON COLUMN dev_approval.level IS '当前审批级别，从 1 开始';
+COMMENT ON COLUMN dev_approval.total_level IS '审批总级数';
+COMMENT ON COLUMN dev_approval.approver_id IS '当前审批人用户id，角色审批为空';
+COMMENT ON COLUMN dev_approval.approver_config IS '审批人快照 JSON';
 COMMENT ON COLUMN dev_approval.channel IS '处理渠道 0=平台 1=企微 2=钉钉';
-CREATE INDEX IF NOT EXISTS idx_dev_approval_release ON dev_approval (release_id, status);
-CREATE INDEX IF NOT EXISTS idx_dev_approval_run ON dev_approval (run_id, status);
-CREATE INDEX IF NOT EXISTS idx_dev_approval_expire ON dev_approval (status, expire_at);
+COMMENT ON COLUMN dev_approval.comment IS '审批意见';
+COMMENT ON COLUMN dev_approval.handle_user IS '处理人用户id';
+COMMENT ON COLUMN dev_approval.handle_time IS '处理时间';
+COMMENT ON COLUMN dev_approval.expire_at IS '过期时间';
+COMMENT ON COLUMN dev_approval.version IS '乐观锁版本号';
+COMMENT ON COLUMN dev_approval.reason IS '豁免原因';
+COMMENT ON COLUMN dev_approval.metric IS '豁免指标，EXEMPT 审批使用';
+COMMENT ON COLUMN dev_approval.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_approval.create_time IS '创建时间';
+COMMENT ON COLUMN dev_approval.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_approval.update_time IS '更新时间';
+COMMENT ON COLUMN dev_approval.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE INDEX IF NOT EXISTS idx_dev_approval_release_status ON dev_approval (release_id, status);
+CREATE INDEX IF NOT EXISTS idx_dev_approval_run_status ON dev_approval (run_id, status);
+CREATE INDEX IF NOT EXISTS idx_dev_approval_status_expire ON dev_approval (status, expire_at);
+CREATE INDEX IF NOT EXISTS idx_dev_approval_approver_status ON dev_approval (approver_id, status);
+CREATE INDEX IF NOT EXISTS idx_dev_approval_create_time ON dev_approval (create_time DESC);
 
 -- ----------------------------------------------------------------------------
 -- dev_notify_channel 通知渠道
@@ -511,19 +816,32 @@ CREATE TABLE IF NOT EXISTS dev_notify_channel (
     type           smallint     NOT NULL,
     webhook_cipher text,
     secret_cipher  text,
-    events         varchar(255),
+    event_codes    varchar(255),
     enabled        smallint     NOT NULL DEFAULT 1,
     remark         varchar(255),
     create_user    bigint,
     create_time    timestamp(0),
     update_user    bigint,
     update_time    timestamp(0),
-    is_deleted     smallint     DEFAULT 0,
+    is_deleted     smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_notify_channel PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_notify_channel IS '通知渠道表';
-COMMENT ON COLUMN dev_notify_channel.type IS '类型 1=WECOM 2=DINGTALK';
-COMMENT ON COLUMN dev_notify_channel.events IS '订阅事件编码，逗号分隔';
+COMMENT ON COLUMN dev_notify_channel.id IS '主键id';
+COMMENT ON COLUMN dev_notify_channel.name IS '渠道名称';
+COMMENT ON COLUMN dev_notify_channel.type IS '渠道类型 1=WECOM 企业微信 2=DINGTALK 钉钉';
+COMMENT ON COLUMN dev_notify_channel.webhook_cipher IS 'webhook 地址的 AES-GCM 密文';
+COMMENT ON COLUMN dev_notify_channel.secret_cipher IS '签名密钥的 AES-GCM 密文';
+COMMENT ON COLUMN dev_notify_channel.event_codes IS '订阅事件编码，逗号分隔，空表示全部';
+COMMENT ON COLUMN dev_notify_channel.enabled IS '是否启用 0=否 1=是';
+COMMENT ON COLUMN dev_notify_channel.remark IS '备注';
+COMMENT ON COLUMN dev_notify_channel.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_notify_channel.create_time IS '创建时间';
+COMMENT ON COLUMN dev_notify_channel.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_notify_channel.update_time IS '更新时间';
+COMMENT ON COLUMN dev_notify_channel.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE INDEX IF NOT EXISTS idx_dev_notify_channel_type_enabled ON dev_notify_channel (type, enabled);
 
 -- ----------------------------------------------------------------------------
 -- dev_notify_record 通知记录
@@ -542,12 +860,29 @@ CREATE TABLE IF NOT EXISTS dev_notify_record (
     create_time  timestamp(0),
     update_user  bigint,
     update_time  timestamp(0),
-    is_deleted   smallint     DEFAULT 0,
+    is_deleted   smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_notify_record PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_notify_record IS '通知记录表';
-COMMENT ON COLUMN dev_notify_record.status IS '状态 0=待发送 1=成功 2=失败';
+COMMENT ON COLUMN dev_notify_record.id IS '主键id';
+COMMENT ON COLUMN dev_notify_record.channel_id IS '通知渠道id';
+COMMENT ON COLUMN dev_notify_record.channel_type IS '渠道类型 1=WECOM 2=DINGTALK';
+COMMENT ON COLUMN dev_notify_record.event IS '通知事件 1=运行开始 2=运行成功 3=运行失败 4=审批待处理 5=审批结果 6=发布成功 7=发布失败 8=回滚建议';
+COMMENT ON COLUMN dev_notify_record.payload IS '消息体 JSON';
+COMMENT ON COLUMN dev_notify_record.status IS '发送状态 0=待发送 1=成功 2=失败';
+COMMENT ON COLUMN dev_notify_record.retry IS '已重试次数';
+COMMENT ON COLUMN dev_notify_record.error_msg IS '失败原因';
+COMMENT ON COLUMN dev_notify_record.sent_at IS '发送成功时间';
+COMMENT ON COLUMN dev_notify_record.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_notify_record.create_time IS '创建时间';
+COMMENT ON COLUMN dev_notify_record.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_notify_record.update_time IS '更新时间';
+COMMENT ON COLUMN dev_notify_record.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE INDEX IF NOT EXISTS idx_dev_notify_record_created ON dev_notify_record (create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_notify_record_channel_created ON dev_notify_record (channel_id, create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_notify_record_event_status ON dev_notify_record (event, status);
+CREATE INDEX IF NOT EXISTS idx_dev_notify_record_status_created ON dev_notify_record (status, create_time DESC);
 
 -- ----------------------------------------------------------------------------
 -- dev_outbox 事件投递
@@ -564,11 +899,26 @@ CREATE TABLE IF NOT EXISTS dev_outbox (
     create_time   timestamp(0),
     update_user   bigint,
     update_time   timestamp(0),
-    is_deleted    smallint     DEFAULT 0,
+    is_deleted    smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_outbox PRIMARY KEY (id)
 );
-COMMENT ON TABLE dev_outbox IS '事件outbox表';
+COMMENT ON TABLE dev_outbox IS '事件outbox表，保证通知至少一次投递';
+COMMENT ON COLUMN dev_outbox.id IS '主键id';
+COMMENT ON COLUMN dev_outbox.event_type IS '事件类型，对应 NotifyEventEnum';
+COMMENT ON COLUMN dev_outbox.payload IS '事件载荷 JSON';
+COMMENT ON COLUMN dev_outbox.sent_at IS '投递完成时间，非空表示已结束';
+COMMENT ON COLUMN dev_outbox.retry IS '已重试次数';
+COMMENT ON COLUMN dev_outbox.next_retry_at IS '下次重试时间';
+COMMENT ON COLUMN dev_outbox.error_msg IS '最近失败原因';
+COMMENT ON COLUMN dev_outbox.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_outbox.create_time IS '创建时间';
+COMMENT ON COLUMN dev_outbox.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_outbox.update_time IS '更新时间';
+COMMENT ON COLUMN dev_outbox.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE INDEX IF NOT EXISTS idx_dev_outbox_pending ON dev_outbox (sent_at, next_retry_at);
+CREATE INDEX IF NOT EXISTS idx_dev_outbox_event_retry ON dev_outbox (event_type, retry);
+CREATE INDEX IF NOT EXISTS idx_dev_outbox_create_time ON dev_outbox (create_time DESC);
 
 -- ----------------------------------------------------------------------------
 -- dev_audit_log 审计
@@ -587,67 +937,121 @@ CREATE TABLE IF NOT EXISTS dev_audit_log (
     create_time   timestamp(0),
     update_user   bigint,
     update_time   timestamp(0),
-    is_deleted    smallint     DEFAULT 0,
+    is_deleted    smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_audit_log PRIMARY KEY (id)
 );
-COMMENT ON TABLE dev_audit_log IS '操作审计表，只追加';
+COMMENT ON TABLE dev_audit_log IS '操作审计表，只添加不修改';
+COMMENT ON COLUMN dev_audit_log.id IS '主键id';
+COMMENT ON COLUMN dev_audit_log.user_id IS '操作人用户id';
+COMMENT ON COLUMN dev_audit_log.user_account IS '操作人账号';
+COMMENT ON COLUMN dev_audit_log.action IS '动作，如 save/deleted/trigger/approve/rollback';
+COMMENT ON COLUMN dev_audit_log.target IS '操作对象，如 app/pipeline/env/release';
+COMMENT ON COLUMN dev_audit_log.target_id IS '操作对象id';
+COMMENT ON COLUMN dev_audit_log.before_value IS '变更前数据 JSON，敏感字段已脱敏';
+COMMENT ON COLUMN dev_audit_log.after_value IS '变更后数据 JSON，敏感字段已脱敏';
+COMMENT ON COLUMN dev_audit_log.ip IS '操作IP';
+COMMENT ON COLUMN dev_audit_log.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_audit_log.create_time IS '创建时间';
+COMMENT ON COLUMN dev_audit_log.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_audit_log.update_time IS '更新时间';
+COMMENT ON COLUMN dev_audit_log.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE INDEX IF NOT EXISTS idx_dev_audit_log_created ON dev_audit_log (create_time DESC);
 CREATE INDEX IF NOT EXISTS idx_dev_audit_log_target ON dev_audit_log (target, target_id);
+CREATE INDEX IF NOT EXISTS idx_dev_audit_log_user_created ON dev_audit_log (user_id, create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_audit_log_action_created ON dev_audit_log (action, create_time DESC);
 
 -- ----------------------------------------------------------------------------
 -- dev_ai_analysis 失败归因
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_ai_analysis (
-    id           bigint        NOT NULL,
-    run_id       bigint        NOT NULL,
-    stage_key    varchar(64),
-    category     smallint      NOT NULL DEFAULT 9,
-    conclusion   varchar(1000),
-    evidence     text,
-    suggestion   text,
-    confidence   numeric(5,2),
-    raw_response text,
-    status       smallint      NOT NULL DEFAULT 0,
-    feedback     smallint,
+    id            bigint        NOT NULL,
+    run_id        bigint        NOT NULL,
+    stage_key     varchar(64),
+    category      smallint      NOT NULL DEFAULT 9,
+    conclusion    varchar(1000),
+    evidence      text,
+    suggestion    text,
+    confidence    numeric(5,2),
+    raw_response  text,
+    status        smallint      NOT NULL DEFAULT 0,
+    feedback      smallint,
     feedback_user bigint,
-    create_user  bigint,
-    create_time  timestamp(0),
-    update_user  bigint,
-    update_time  timestamp(0),
-    is_deleted   smallint      DEFAULT 0,
+    create_user   bigint,
+    create_time   timestamp(0),
+    update_user   bigint,
+    update_time   timestamp(0),
+    is_deleted    smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_ai_analysis PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_ai_analysis IS 'AI失败归因表';
-COMMENT ON COLUMN dev_ai_analysis.status IS '状态 0=待分析 1=成功 2=跳过 3=失败';
-COMMENT ON COLUMN dev_ai_analysis.feedback IS '反馈 1=有用 2=无用';
+COMMENT ON COLUMN dev_ai_analysis.id IS '主键id';
+COMMENT ON COLUMN dev_ai_analysis.run_id IS '运行id';
+COMMENT ON COLUMN dev_ai_analysis.stage_key IS '失败阶段标识';
+COMMENT ON COLUMN dev_ai_analysis.category IS '根因分类 1=代码编译 2=依赖缺失 3=单测失败 4=质量门禁 5=镜像构建 6=部署失败 7=环境配置 8=资源不足 9=其他';
+COMMENT ON COLUMN dev_ai_analysis.conclusion IS '一句话结论';
+COMMENT ON COLUMN dev_ai_analysis.evidence IS '证据片段';
+COMMENT ON COLUMN dev_ai_analysis.suggestion IS '建议动作';
+COMMENT ON COLUMN dev_ai_analysis.confidence IS '置信度 0~1';
+COMMENT ON COLUMN dev_ai_analysis.raw_response IS '模型原始响应';
+COMMENT ON COLUMN dev_ai_analysis.status IS '归因状态 0=待分析 1=成功 2=跳过 3=失败';
+COMMENT ON COLUMN dev_ai_analysis.feedback IS '用户反馈 1=有用 2=无用';
+COMMENT ON COLUMN dev_ai_analysis.feedback_user IS '反馈人用户id';
+COMMENT ON COLUMN dev_ai_analysis.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_ai_analysis.create_time IS '创建时间';
+COMMENT ON COLUMN dev_ai_analysis.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_ai_analysis.update_time IS '更新时间';
+COMMENT ON COLUMN dev_ai_analysis.is_deleted IS '是否删除 0=否 1=是';
+
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_ai_analysis_run ON dev_ai_analysis (run_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_ai_analysis_category ON dev_ai_analysis (category, create_time DESC);
+CREATE INDEX IF NOT EXISTS idx_dev_ai_analysis_status ON dev_ai_analysis (status);
+CREATE INDEX IF NOT EXISTS idx_dev_ai_analysis_feedback ON dev_ai_analysis (feedback);
 
 -- ----------------------------------------------------------------------------
 -- dev_stat_daily 统计预聚合
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_stat_daily (
-    id              bigint       NOT NULL,
-    stat_date       date         NOT NULL,
-    app_id          bigint       NOT NULL,
-    total           integer      NOT NULL DEFAULT 0,
-    success         integer      NOT NULL DEFAULT 0,
-    avg_duration    integer      NOT NULL DEFAULT 0,
-    p95_duration    integer      NOT NULL DEFAULT 0,
-    release_total   integer      NOT NULL DEFAULT 0,
-    release_fail    integer      NOT NULL DEFAULT 0,
-    rollback        integer      NOT NULL DEFAULT 0,
-    create_user     bigint,
-    create_time     timestamp(0),
-    update_user     bigint,
-    update_time     timestamp(0),
-    is_deleted      smallint     DEFAULT 0,
+    id                        bigint       NOT NULL,
+    stat_date                 date         NOT NULL,
+    app_id                    bigint       NOT NULL,
+    total_count               integer      NOT NULL DEFAULT 0,
+    success_count             integer      NOT NULL DEFAULT 0,
+    avg_duration_seconds      integer      NOT NULL DEFAULT 0,
+    p95_duration_seconds      integer      NOT NULL DEFAULT 0,
+    release_total_count       integer      NOT NULL DEFAULT 0,
+    release_fail_count        integer      NOT NULL DEFAULT 0,
+    rollback_count            integer      NOT NULL DEFAULT 0,
+    create_user               bigint,
+    create_time               timestamp(0),
+    update_user               bigint,
+    update_time               timestamp(0),
+    is_deleted                smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_stat_daily PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_stat_daily IS '每日统计预聚合表';
-CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_stat_daily ON dev_stat_daily (stat_date, app_id) WHERE is_deleted = 0;
+COMMENT ON COLUMN dev_stat_daily.id IS '主键id';
+COMMENT ON COLUMN dev_stat_daily.stat_date IS '统计日期';
+COMMENT ON COLUMN dev_stat_daily.app_id IS '应用id';
+COMMENT ON COLUMN dev_stat_daily.total_count IS '构建总数';
+COMMENT ON COLUMN dev_stat_daily.success_count IS '构建成功数';
+COMMENT ON COLUMN dev_stat_daily.avg_duration_seconds IS '构建平均耗时(秒)';
+COMMENT ON COLUMN dev_stat_daily.p95_duration_seconds IS '构建P95耗时(秒)';
+COMMENT ON COLUMN dev_stat_daily.release_total_count IS '发布总数';
+COMMENT ON COLUMN dev_stat_daily.release_fail_count IS '发布失败数';
+COMMENT ON COLUMN dev_stat_daily.rollback_count IS '回滚次数';
+COMMENT ON COLUMN dev_stat_daily.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_stat_daily.create_time IS '创建时间';
+COMMENT ON COLUMN dev_stat_daily.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_stat_daily.update_time IS '更新时间';
+COMMENT ON COLUMN dev_stat_daily.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_stat_daily
+    ON dev_stat_daily (stat_date, app_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_stat_daily_app_date ON dev_stat_daily (app_id, stat_date);
 
 -- ----------------------------------------------------------------------------
--- 二期表（M12 任务市场）：一期只建表与官方插件标记，界面不做
+-- 二期表（M12 任务市场）：一期只建表与官方插件标记，市场界面不做
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS dev_plugin (
     id          bigint       NOT NULL,
@@ -661,15 +1065,30 @@ CREATE TABLE IF NOT EXISTS dev_plugin (
     create_time timestamp(0),
     update_user bigint,
     update_time timestamp(0),
-    is_deleted  smallint     DEFAULT 0,
+    is_deleted  smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_plugin PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_plugin IS '插件表（二期）';
+COMMENT ON COLUMN dev_plugin.id IS '主键id';
+COMMENT ON COLUMN dev_plugin.code IS '插件编码，全局唯一';
+COMMENT ON COLUMN dev_plugin.name IS '插件名称';
+COMMENT ON COLUMN dev_plugin.scope IS '插件范围 OFFICIAL/THIRD_PARTY';
+COMMENT ON COLUMN dev_plugin.official IS '是否官方插件 0=否 1=是';
+COMMENT ON COLUMN dev_plugin.status IS '状态 1=上架 0=下架';
+COMMENT ON COLUMN dev_plugin.description IS '插件描述';
+COMMENT ON COLUMN dev_plugin.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_plugin.create_time IS '创建时间';
+COMMENT ON COLUMN dev_plugin.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_plugin.update_time IS '更新时间';
+COMMENT ON COLUMN dev_plugin.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_plugin_code ON dev_plugin (code) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_plugin_official_status ON dev_plugin (official, status);
 
 CREATE TABLE IF NOT EXISTS dev_plugin_version (
-    id           bigint      NOT NULL,
-    plugin_id    bigint      NOT NULL,
-    version      varchar(32) NOT NULL,
+    id           bigint       NOT NULL,
+    plugin_id    bigint       NOT NULL,
+    version      varchar(32)  NOT NULL,
     param_schema jsonb,
     image        varchar(255),
     remark       varchar(255),
@@ -677,11 +1096,24 @@ CREATE TABLE IF NOT EXISTS dev_plugin_version (
     create_time  timestamp(0),
     update_user  bigint,
     update_time  timestamp(0),
-    is_deleted   smallint    DEFAULT 0,
+    is_deleted   smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_plugin_version PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_plugin_version IS '插件版本表（二期）';
-CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_plugin_version ON dev_plugin_version (plugin_id, version) WHERE is_deleted = 0;
+COMMENT ON COLUMN dev_plugin_version.id IS '主键id';
+COMMENT ON COLUMN dev_plugin_version.plugin_id IS '插件id';
+COMMENT ON COLUMN dev_plugin_version.version IS '插件版本号，版本不可变';
+COMMENT ON COLUMN dev_plugin_version.param_schema IS '参数 JSON Schema';
+COMMENT ON COLUMN dev_plugin_version.image IS '插件镜像地址';
+COMMENT ON COLUMN dev_plugin_version.remark IS '版本说明';
+COMMENT ON COLUMN dev_plugin_version.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_plugin_version.create_time IS '创建时间';
+COMMENT ON COLUMN dev_plugin_version.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_plugin_version.update_time IS '更新时间';
+COMMENT ON COLUMN dev_plugin_version.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_plugin_version
+    ON dev_plugin_version (plugin_id, version) WHERE is_deleted = 0;
 
 CREATE TABLE IF NOT EXISTS dev_plugin_grant (
     id          bigint      NOT NULL,
@@ -691,14 +1123,25 @@ CREATE TABLE IF NOT EXISTS dev_plugin_grant (
     create_time timestamp(0),
     update_user bigint,
     update_time timestamp(0),
-    is_deleted  smallint    DEFAULT 0,
+    is_deleted  smallint    NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_plugin_grant PRIMARY KEY (id)
 );
 COMMENT ON TABLE dev_plugin_grant IS '插件授权表（二期）';
-CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_plugin_grant ON dev_plugin_grant (plugin_id, project_id) WHERE is_deleted = 0;
+COMMENT ON COLUMN dev_plugin_grant.id IS '主键id';
+COMMENT ON COLUMN dev_plugin_grant.plugin_id IS '插件id';
+COMMENT ON COLUMN dev_plugin_grant.project_id IS '项目id';
+COMMENT ON COLUMN dev_plugin_grant.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_plugin_grant.create_time IS '创建时间';
+COMMENT ON COLUMN dev_plugin_grant.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_plugin_grant.update_time IS '更新时间';
+COMMENT ON COLUMN dev_plugin_grant.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_plugin_grant
+    ON dev_plugin_grant (plugin_id, project_id) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_plugin_grant_project_id ON dev_plugin_grant (project_id);
 
 -- ----------------------------------------------------------------------------
--- 初始化项目与默认环境（可按需调整）
+-- 初始化默认项目（可按需调整）
 -- ----------------------------------------------------------------------------
 INSERT INTO dev_project (id, code, name, description, max_concurrency, max_artifact_mb)
 VALUES (1, 'default', '默认项目', '平台默认项目', 5, 1024)

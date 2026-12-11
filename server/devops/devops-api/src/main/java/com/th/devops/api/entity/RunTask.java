@@ -1,5 +1,6 @@
 package com.th.devops.api.entity;
 
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.th.common.jdbc.base.BaseEntity;
@@ -48,5 +49,9 @@ public class RunTask extends BaseEntity {
 
     private Date finishedAt;
 
+    /**
+     * 耗时（秒）
+     */
+    @TableField("duration_seconds")
     private Integer duration;
 }
