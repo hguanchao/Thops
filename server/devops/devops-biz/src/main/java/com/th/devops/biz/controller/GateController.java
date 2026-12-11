@@ -37,7 +37,7 @@ public class GateController {
 
     @PostMapping("/exempt")
     @PreAuthorize("thops:gate:exempt")
-    @AuditLog(action = "exempt", target = "release")
+    @AuditLog(action = "exempt", target = "release", snapshot = false)
     @Operation(summary = "门禁-申请豁免")
     public R<Long> exempt(@RequestBody @Valid GateExemptDTO body) {
         return R.data(service.requestExempt(body));

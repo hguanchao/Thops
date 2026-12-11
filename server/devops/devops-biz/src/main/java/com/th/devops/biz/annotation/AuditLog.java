@@ -27,4 +27,11 @@ public @interface AuditLog {
      * @return 对象
      */
     String target();
+
+    /**
+     * 是否加载实体前后值；目标 id 与返回值不一致时关闭
+     *
+     * @return 是否加载快照
+     */
+    boolean snapshot() default true;
 }

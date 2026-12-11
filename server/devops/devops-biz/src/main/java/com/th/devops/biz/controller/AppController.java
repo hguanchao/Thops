@@ -79,7 +79,7 @@ public class AppController {
 
     @PostMapping("/trigger")
     @PreAuthorize("thops:app:trigger")
-    @AuditLog(action = "trigger", target = "app")
+    @AuditLog(action = "trigger", target = "run")
     @Operation(summary = "应用-发起构建")
     public R<Long> trigger(@RequestBody @Valid RunStartDTO body) {
         return R.data(service.trigger(body));

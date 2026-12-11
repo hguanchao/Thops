@@ -53,7 +53,7 @@ public class ReleaseController {
 
     @PostMapping("/approve")
     @PreAuthorize("thops:release:approve")
-    @AuditLog(action = "approve", target = "release")
+    @AuditLog(action = "approve", target = "approval")
     @Operation(summary = "发布-审批通过")
     public R<String> approve(@RequestParam Long approvalId,
                              @RequestParam(required = false) String comment) {
@@ -63,7 +63,7 @@ public class ReleaseController {
 
     @PostMapping("/reject")
     @PreAuthorize("thops:release:approve")
-    @AuditLog(action = "reject", target = "release")
+    @AuditLog(action = "reject", target = "approval")
     @Operation(summary = "发布-审批拒绝")
     public R<String> reject(@RequestParam Long approvalId,
                             @RequestParam(required = false) String comment) {
