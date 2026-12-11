@@ -6,6 +6,8 @@ import com.th.common.jdbc.base.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.math.BigDecimal;
+
 /**
  * 插件（二期）
  */
@@ -31,4 +33,24 @@ public class Plugin extends BaseEntity {
     private Integer status;
 
     private String description;
+
+    /**
+     * 插件分类
+     */
+    private String category;
+
+    /**
+     * 适用阶段类型，逗号分隔
+     */
+    private String stageTypes;
+
+    /**
+     * 市场评分
+     */
+    private BigDecimal rating;
+
+    /**
+     * 使用量
+     */
+    private Long usageCount;
 }
