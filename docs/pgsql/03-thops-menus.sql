@@ -407,3 +407,19 @@ ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000000062) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001065) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001066) ON CONFLICT (role_id, menu_id) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 规划项：RAG 知识问答
+-- ----------------------------------------------------------------------------
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000000063, 970000000000000000, '知识库', 1, NULL, '/kb', NULL, 'thops:kb:pageList', 1, 0, 1, 1, 12)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000001067, 970000000000000063, 'save', 2, NULL, NULL, NULL, 'thops:kb:save', 1, 0, 1, 1, 1)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000001068, 970000000000000063, 'ask', 2, NULL, NULL, NULL, 'thops:kb:ask', 1, 0, 1, 1, 2)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000000063) ON CONFLICT (role_id, menu_id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001067) ON CONFLICT (role_id, menu_id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001068) ON CONFLICT (role_id, menu_id) DO NOTHING;

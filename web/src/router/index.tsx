@@ -9,6 +9,7 @@ import DashboardPage from "@/pages/Dashboard";
 import EnvsPage from "@/pages/Envs";
 import ForbiddenPage from "@/pages/Forbidden";
 import InsightPage from "@/pages/Insight";
+import KbPage from "@/pages/Kb";
 import LoginPage from "@/pages/Login";
 import MarketPage from "@/pages/Market";
 import NotifySettingsPage from "@/pages/NotifySettings";
@@ -60,6 +61,7 @@ export const router = createBrowserRouter([
       { path: "envs", element: <EnvsPage /> },
       { path: "market", element: <MarketPage /> },
       { path: "tests", element: <TestsPage /> },
+      { path: "kb", element: <KbPage /> },
       { path: "insight", element: <InsightPage /> },
       { path: "settings/notify", element: <NotifySettingsPage /> },
       { path: "system", element: <SystemPage /> },

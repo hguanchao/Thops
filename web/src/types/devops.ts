@@ -501,6 +501,32 @@ export interface NotifyRecordVO {
   createTime?: string;
 }
 
+/* ---------------- 规划项：RAG 知识库 ---------------- */
+export interface KbDocumentVO {
+  id: ID;
+  title: string;
+  category?: string;
+  source?: string;
+  enabled: number;
+  chunkCount: number;
+  createTime?: string;
+}
+
+export interface KbHitVO {
+  documentId: ID;
+  title?: string;
+  chunkIndex: number;
+  content: string;
+  rank?: number;
+}
+
+export interface KbAnswerVO {
+  answer: string;
+  source: number;
+  hits: KbHitVO[];
+  documentIds: ID[];
+}
+
 /* ---------------- 规划项：测试管理 ---------------- */
 export interface TestCaseVO {
   id: ID;

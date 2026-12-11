@@ -3,6 +3,8 @@ import type { PageResult } from "@/types/common";
 import type {
   ID,
   AiAnalysisVO,
+  KbAnswerVO,
+  KbDocumentVO,
   AppEnvVO,
   AppMemberVO,
   AppOverviewVO,
@@ -262,6 +264,27 @@ export function rollbackRelease(id: string, comment?: string): Promise<string> {
 
 export function cancelRelease(id: string): Promise<string> {
   return post(`${BASE}/release/cancel`, undefined, { id });
+}
+
+/* ---------------- 规划项：RAG 知识库 ---------------- */
+export function pageKbDocuments(body: Record<string, unknown>): Promise<PageResult<KbDocumentVO>> {
+  return post<PageResult<KbDocumentVO>>(`${BASE}/kb/pageList`, body).then(page);
+}
+
+export function listKbDocuments(): Promise<KbDocumentVO[]> {
+  return get(`${BASE}/kb/list`);
+}
+
+export function saveKbDocument(body: Record<string, unknown>): Promise<string> {
+  return post(`${BASE}/kb/save`, body);
+}
+
+export function deleteKbDocuments(ids: ID[]): Promise<string> {
+  return post(`${BASE}/kb/deleted`, ids);
+}
+
+export function askKb(body: Record<string, unknown>): Promise<KbAnswerVO> {
+  return post(`${BASE}/kb/ask`, body);
 }
 
 /* ---------------- 规划项：测试管理 ---------------- */

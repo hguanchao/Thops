@@ -1340,6 +1340,58 @@ CREATE INDEX IF NOT EXISTS idx_dev_test_execution_case_time ON dev_test_executio
 CREATE INDEX IF NOT EXISTS idx_dev_test_execution_run ON dev_test_execution (run_id);
 
 -- ----------------------------------------------------------------------------
+-- 规划项：RAG 知识问答（不依赖 pgvector，使用 PG 全文检索 + AI 生成）
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS dev_kb_document (
+    id          bigint       NOT NULL,
+    title       varchar(255) NOT NULL,
+    category    varchar(64),
+    content     text         NOT NULL,
+    source      varchar(255),
+    enabled     smallint     NOT NULL DEFAULT 1,
+    create_user bigint,
+    create_time timestamp(0),
+    update_user bigint,
+    update_time timestamp(0),
+    is_deleted  smallint     NOT NULL DEFAULT 0,
+    CONSTRAINT pk_dev_kb_document PRIMARY KEY (id)
+);
+COMMENT ON TABLE dev_kb_document IS '知识库文档表';
+COMMENT ON COLUMN dev_kb_document.id IS '主键id';
+COMMENT ON COLUMN dev_kb_document.title IS '文档标题';
+COMMENT ON COLUMN dev_kb_document.category IS '文档分类';
+COMMENT ON COLUMN dev_kb_document.content IS '文档原文';
+COMMENT ON COLUMN dev_kb_document.source IS '文档来源';
+COMMENT ON COLUMN dev_kb_document.enabled IS '是否启用 0=否 1=是';
+COMMENT ON COLUMN dev_kb_document.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_kb_document.create_time IS '创建时间';
+COMMENT ON COLUMN dev_kb_document.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_kb_document.update_time IS '更新时间';
+COMMENT ON COLUMN dev_kb_document.is_deleted IS '是否删除 0=否 1=是';
+CREATE INDEX IF NOT EXISTS idx_dev_kb_document_category ON dev_kb_document (category, enabled);
+
+CREATE TABLE IF NOT EXISTS dev_kb_chunk (
+    id           bigint       NOT NULL,
+    document_id  bigint       NOT NULL,
+    chunk_index  integer      NOT NULL,
+    content      text         NOT NULL,
+    content_tsv  tsvector     GENERATED ALWAYS AS (to_tsvector('simple', coalesce(content, ''))) STORED,
+    create_time  timestamp(0),
+    is_deleted   smallint     NOT NULL DEFAULT 0,
+    CONSTRAINT pk_dev_kb_chunk PRIMARY KEY (id)
+);
+COMMENT ON TABLE dev_kb_chunk IS '知识库切块表';
+COMMENT ON COLUMN dev_kb_chunk.id IS '主键id';
+COMMENT ON COLUMN dev_kb_chunk.document_id IS '文档id';
+COMMENT ON COLUMN dev_kb_chunk.chunk_index IS '切块序号';
+COMMENT ON COLUMN dev_kb_chunk.content IS '切块正文';
+COMMENT ON COLUMN dev_kb_chunk.content_tsv IS '全文检索向量（simple 配置，兼容中文按字切分）';
+COMMENT ON COLUMN dev_kb_chunk.create_time IS '创建时间';
+COMMENT ON COLUMN dev_kb_chunk.is_deleted IS '是否删除 0=否 1=是';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_kb_chunk ON dev_kb_chunk (document_id, chunk_index) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_kb_chunk_tsv ON dev_kb_chunk USING gin (content_tsv);
+
+-- ----------------------------------------------------------------------------
 -- 初始化默认项目（可按需调整）
 -- ----------------------------------------------------------------------------
 INSERT INTO dev_project (id, code, name, description, max_concurrency, max_artifact_mb)
