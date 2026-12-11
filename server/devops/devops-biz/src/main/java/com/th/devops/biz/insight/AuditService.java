@@ -33,6 +33,20 @@ public class AuditService {
      * @param after    变更后
      */
     public void record(String action, String target, Object targetId, Object before, Object after) {
+        record(action, target, targetId, before, after, currentIp());
+    }
+
+    /**
+     * 写入审计，指定来源IP
+     *
+     * @param action   动作
+     * @param target   对象
+     * @param targetId 对象id
+     * @param before   变更前
+     * @param after    变更后
+     * @param ip       来源IP
+     */
+    public void record(String action, String target, Object targetId, Object before, Object after, String ip) {
         AuditLog auditLog = new AuditLog();
         auditLog.setAction(action);
         auditLog.setTarget(target);
@@ -44,7 +58,7 @@ public class AuditService {
             auditLog.setUserId(user.getId());
             auditLog.setUserAccount(user.getAccount());
         }
-        auditLog.setIp(currentIp());
+        auditLog.setIp(ip);
         try {
             auditLogMapper.insert(auditLog);
         } catch (Exception e) {

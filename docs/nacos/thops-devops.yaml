@@ -40,6 +40,8 @@ thops:
     callback-secret: ${THOPS_CALLBACK_SECRET:thops-callback-secret}
     # 运行与日志保留天数
     run-retain-days: 90
+    # 审计日志保留天数
+    audit-retain-days: 365
     artifact:
       keep: 30
     gate:

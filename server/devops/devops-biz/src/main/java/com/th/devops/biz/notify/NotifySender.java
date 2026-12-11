@@ -53,7 +53,9 @@ public class NotifySender {
             notifyRecordMapper.insert(record);
         }
         try {
-            if (Integer.valueOf(2).equals(channel.getSendMode())) {
+            if (NotifyEventEnum.APPROVAL_PENDING.equals(event)) {
+                sendApproval(channel, message);
+            } else if (Integer.valueOf(2).equals(channel.getSendMode())) {
                 Map<String, String> config = appConfig(channel);
                 if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
                     wecomClient.sendAppMarkdown(config, channel.getTargetUser(), message.getContent());
@@ -86,6 +88,30 @@ public class NotifySender {
             notifyRecordMapper.updateById(record);
             log.warn("Notify send failed, channel={}, event={}", channel.getId(), event, e);
             return false;
+        }
+    }
+
+    private void sendApproval(NotifyChannel channel, NotifyMessage message) {
+        boolean appMode = Integer.valueOf(2).equals(channel.getSendMode());
+        if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
+            if (appMode) {
+                wecomClient.sendAppMarkdown(appConfig(channel), channel.getTargetUser(), message.getContent());
+            } else {
+                wecomClient.sendMarkdown(cipherTemplate.decrypt(channel.getWebhookCipher()),
+                        cipherTemplate.decrypt(channel.getSecretCipher()), message.getContent());
+            }
+            return;
+        }
+        String text = StrUtil.isNotBlank(message.getDingText()) ? message.getDingText() : message.getContent();
+        java.util.List<Map<String, String>> buttons = java.util.List.of(
+                Map.of("title", "同意", "actionURL", message.getDingApproveUrl() == null ? "" : message.getDingApproveUrl()),
+                Map.of("title", "拒绝", "actionURL", message.getDingRejectUrl() == null ? "" : message.getDingRejectUrl()));
+        if (appMode) {
+            dingTalkClient.sendWorkNoticeActionCard(appConfig(channel), channel.getTargetUser(),
+                    message.getTitle(), text, buttons);
+        } else {
+            dingTalkClient.sendActionCard(cipherTemplate.decrypt(channel.getWebhookCipher()),
+                    cipherTemplate.decrypt(channel.getSecretCipher()), message.getTitle(), text, buttons);
         }
     }
 

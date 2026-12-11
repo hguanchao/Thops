@@ -21,4 +21,20 @@ public class NotifyMessage {
      * 关联环境id，空表示全局事件
      */
     private Long envId;
+
+    /**
+     * 钉钉卡片正文
+     */
+    private String dingText;
+
+    /**
+     * 审批操作链接
+     */
+    private String wecomApproveUrl;
+
+    private String wecomRejectUrl;
+
+    private String dingApproveUrl;
+
+    private String dingRejectUrl;
 }

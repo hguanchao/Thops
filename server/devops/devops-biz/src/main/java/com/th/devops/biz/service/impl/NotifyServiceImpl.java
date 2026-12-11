@@ -8,6 +8,7 @@ import com.th.common.core.utils.JsonUtil;
 import com.th.common.core.utils.ObjUtil;
 import com.th.common.jdbc.provider.Page;
 import com.th.devops.api.dto.query.NotifyQuery;
+import com.th.devops.api.entity.Approval;
 import com.th.devops.api.entity.NotifyChannel;
 import com.th.devops.api.entity.NotifyRecord;
 import com.th.devops.api.entity.Outbox;
@@ -56,6 +57,27 @@ public class NotifyServiceImpl implements INotifyService {
         }
         Outbox outbox = new Outbox();
         outbox.setEventType(event.name());
+        outbox.setPayload(JsonUtil.toJson(message));
+        outbox.setRetry(0);
+        outboxMapper.insert(outbox);
+    }
+
+    @Override
+    public void dispatchApproval(Approval approval, String wecomContent, String dingText,
+                                 String wecomApproveUrl, String wecomRejectUrl,
+                                 String dingApproveUrl, String dingRejectUrl) {
+        NotifyMessage message = new NotifyMessage();
+        message.setEventId(UUID.randomUUID().toString());
+        message.setTitle("Thops 审批待处理");
+        message.setContent(wecomContent);
+        message.setDingText(dingText);
+        message.setEnvId(approval.getEnvId());
+        message.setWecomApproveUrl(wecomApproveUrl);
+        message.setWecomRejectUrl(wecomRejectUrl);
+        message.setDingApproveUrl(dingApproveUrl);
+        message.setDingRejectUrl(dingRejectUrl);
+        Outbox outbox = new Outbox();
+        outbox.setEventType(NotifyEventEnum.APPROVAL_PENDING.name());
         outbox.setPayload(JsonUtil.toJson(message));
         outbox.setRetry(0);
         outboxMapper.insert(outbox);

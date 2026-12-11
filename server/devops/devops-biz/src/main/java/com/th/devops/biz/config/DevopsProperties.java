@@ -25,6 +25,11 @@ public class DevopsProperties {
      */
     private Integer runRetainDays = 90;
 
+    /**
+     * 审计日志保留天数
+     */
+    private Integer auditRetainDays = 365;
+
     private Artifact artifact = new Artifact();
 
     private Gate gate = new Gate();
