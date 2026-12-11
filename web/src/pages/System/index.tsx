@@ -13,6 +13,7 @@ interface UserRow {
   nickname?: string;
   email?: string;
   phone?: string;
+  oauthId?: string;
   status: number;
   isSuper: number;
   deptId?: string;
@@ -221,6 +222,7 @@ export default function SystemPage() {
           )}
           <Form.Item name="email" label="邮箱"><Input /></Form.Item>
           <Form.Item name="phone" label="手机号"><Input /></Form.Item>
+          <Form.Item name="oauthId" label="IM userid" extra="企微/钉钉 userid，用于应用成员通知"><Input /></Form.Item>
           <Form.Item name="deptId" label="部门id"><Input /></Form.Item>
           <Form.Item name="postId" label="岗位id"><Input /></Form.Item>
           <Form.Item name="roleId" label="角色id" extra="多个角色用逗号分隔"><Input /></Form.Item>

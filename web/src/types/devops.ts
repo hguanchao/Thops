@@ -477,6 +477,9 @@ export interface NotifyChannelVO {
   secretConfigured?: boolean;
   configConfigured?: boolean;
   targetUser?: string;
+  targetMode?: number;
+  appId?: ID;
+  memberRoles?: string[];
   envId?: ID;
   envName?: string;
   events: number[];

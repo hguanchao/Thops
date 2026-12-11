@@ -4,6 +4,7 @@ import { Pencil, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
   deleteNotifyChannels,
   listEnvs,
+  pageApps,
   listNotifyChannels,
   pageNotifyRecords,
   resendNotify,
@@ -13,15 +14,17 @@ import { notifyError } from "@/api/request";
 import StatusTag from "@/components/StatusTag";
 import { ENV_TYPE, NOTIFY_EVENT, NOTIFY_STATUS, NOTIFY_TYPE } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
-import type { EnvVO, NotifyChannelVO, NotifyRecordVO } from "@/types/devops";
+import type { AppVO, EnvVO, NotifyChannelVO, NotifyRecordVO } from "@/types/devops";
 
 export default function NotifySettingsPage() {
   const { message } = App.useApp();
   const { can } = usePermission();
   const [channels, setChannels] = useState<NotifyChannelVO[]>([]);
   const [envs, setEnvs] = useState<EnvVO[]>([]);
+  const [apps, setApps] = useState<AppVO[]>([]);
   const [form] = Form.useForm();
   const sendMode = Form.useWatch("sendMode", form) ?? 1;
+  const targetMode = Form.useWatch("targetMode", form) ?? 1;
   const channelType = Form.useWatch("type", form) ?? 1;
   const [records, setRecords] = useState<NotifyRecordVO[]>([]);
   const [total, setTotal] = useState(0);
@@ -58,6 +61,7 @@ export default function NotifySettingsPage() {
   useEffect(() => {
     void loadChannels();
     void listEnvs().then(setEnvs).catch(() => setEnvs([]));
+    void pageApps({ current: 1, size: 200 }).then((data) => setApps(data.records)).catch(() => setApps([]));
   }, []);
 
   useEffect(() => {
@@ -74,12 +78,14 @@ export default function NotifySettingsPage() {
         ? {
             ...channel,
             sendMode: channel.sendMode ?? 1,
+            targetMode: channel.targetMode ?? 1,
+            memberRoles: channel.memberRoles ?? [],
             webhook: undefined,
             secret: undefined,
             config: undefined,
             enabled: channel.enabled === 1,
           }
-        : { type: 1, sendMode: 1, enabled: true, events: [] },
+        : { type: 1, sendMode: 1, targetMode: 1, memberRoles: [], enabled: true, events: [] },
     );
     setOpen(true);
   };
@@ -95,7 +101,10 @@ export default function NotifySettingsPage() {
         webhook: values.sendMode === 1 ? values.webhook : undefined,
         secret: values.sendMode === 1 ? values.secret : undefined,
         config: values.sendMode === 2 ? values.config : undefined,
-        targetUser: values.sendMode === 2 ? values.targetUser : undefined,
+        targetUser: values.sendMode === 2 && values.targetMode === 1 ? values.targetUser : undefined,
+        targetMode: values.sendMode === 2 ? values.targetMode : undefined,
+        appId: values.sendMode === 2 && values.targetMode === 2 ? values.appId : undefined,
+        memberRoles: values.sendMode === 2 && values.targetMode === 2 ? values.memberRoles : undefined,
         envId: values.envId,
         events: values.events,
         enabled: values.enabled ? 1 : 0,
@@ -313,14 +322,44 @@ export default function NotifySettingsPage() {
               <Form.Item name={["config", "agentId"]} label="AgentId" rules={[{ required: !editing }]}>
                 <Input placeholder="agentId" />
               </Form.Item>
-              <Form.Item
-                name="targetUser"
-                label="接收人"
-                rules={[{ required: sendMode === 2, message: "请输入接收人" }]}
-                extra={channelType === 1 ? "企微 userid，多个用 | 或逗号分隔" : "钉钉 userid，多个用逗号分隔"}
-              >
-                <Input />
+              <Form.Item name="targetMode" label="接收人来源">
+                <Select
+                  options={[
+                    { value: 1, label: "手动填写 userid" },
+                    { value: 2, label: "按应用成员角色" },
+                  ]}
+                />
               </Form.Item>
+              {targetMode === 1 ? (
+                <Form.Item
+                  name="targetUser"
+                  label="接收人"
+                  rules={[{ required: true, message: "请输入接收人" }]}
+                  extra={channelType === 1 ? "企微 userid，多个用 | 或逗号分隔" : "钉钉 userid，多个用逗号分隔"}
+                >
+                  <Input />
+                </Form.Item>
+              ) : (
+                <>
+                  <Form.Item name="appId" label="应用" rules={[{ required: true, message: "请选择应用" }]}>
+                    <Select
+                      showSearch
+                      optionFilterProp="label"
+                      options={apps.map((app) => ({ value: app.id, label: app.name }))}
+                    />
+                  </Form.Item>
+                  <Form.Item name="memberRoles" label="成员角色" rules={[{ required: true, message: "请选择角色" }]}>
+                    <Select
+                      mode="multiple"
+                      options={[
+                        { value: "OWNER", label: "负责人" },
+                        { value: "DEV", label: "开发" },
+                        { value: "RELEASE", label: "发布经理" },
+                      ]}
+                    />
+                  </Form.Item>
+                </>
+              )}
             </>
           )}
           <Form.Item name="envId" label="环境（留空表示全局）">
