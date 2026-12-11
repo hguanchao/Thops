@@ -11,6 +11,7 @@ const TABS: Array<{ key: SystemResource; label: string }> = [
   { key: "post", label: "岗位" },
   { key: "dict", label: "字典" },
   { key: "config", label: "参数" },
+  { key: "tenant", label: "租户" },
 ];
 
 export default function BasicDataTabs() {
@@ -112,6 +113,8 @@ function columns(resource: SystemResource, onEdit: (row: Row) => void, onDelete:
     base.push({ title: "编码", dataIndex: "code", width: 140 }, { title: "名称", dataIndex: "name" });
   } else if (resource === "dict") {
     base.push({ title: "字典码", dataIndex: "code", width: 140 }, { title: "标签", dataIndex: "label" }, { title: "值", dataIndex: "value" });
+  } else if (resource === "tenant") {
+    base.push({ title: "编码", dataIndex: "code", width: 140 }, { title: "名称", dataIndex: "name" });
   } else {
     base.push({ title: "名称", dataIndex: "name" }, { title: "键名", dataIndex: "code" }, { title: "键值", dataIndex: "value" });
   }
@@ -169,6 +172,15 @@ function formFields(resource: SystemResource) {
         <Form.Item name="label" label="标签" rules={[{ required: true }]}><Input /></Form.Item>
         <Form.Item name="value" label="值"><Input /></Form.Item>
         <Form.Item name="sort" label="排序"><InputNumber style={{ width: "100%" }} /></Form.Item>
+      </>
+    );
+  }
+  if (resource === "tenant") {
+    return (
+      <>
+        <Form.Item name="code" label="租户编码" rules={[{ required: true }]}><Input /></Form.Item>
+        <Form.Item name="name" label="租户名称" rules={[{ required: true }]}><Input /></Form.Item>
+        <Form.Item name="status" label="状态"><Select options={[{ value: 1, label: "正常" }, { value: 0, label: "停用" }]} /></Form.Item>
       </>
     );
   }
