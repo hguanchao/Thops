@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.th.system.biz.mapper.UserRoleMapper">
+    <resultMap id="BaseResultMap" type="com.th.system.api.entity.UserRole">
+        <result column="user_id" jdbcType="BIGINT" property="userId"/>
+        <result column="role_id" jdbcType="BIGINT" property="roleId"/>
+    </resultMap>
+    <sql id="Base_Column_List">
+        user_id, role_id
+    </sql>
+
+    <select id="selectRoleListByRoleIds" resultType="com.th.system.api.entity.Role">
+        SELECT id, tenant_id, code, name, status, data_scope, sort
+        FROM sys_role
+        <where>
+            status = 1
+              AND is_deleted = 0
+            <if test="roleIds != null and roleIds != ''">
+                AND id = ANY(string_to_array(#{roleIds}, ',')::bigint[])
+            </if>
+        </where>
+    </select>
+
+    <select id="selectUserRoleListByUserIds" resultType="com.th.system.api.entity.Role">
+        SELECT id, tenant_id, code, name, status, data_scope, sort
+        FROM sys_role
+        <where>
+            status = 1
+              AND is_deleted = 0
+            <if test="userIds != null and userIds != ''">
+                AND id IN (SELECT DISTINCT role_id FROM sys_user_role WHERE user_id = ANY(string_to_array(#{userIds}, ',')::bigint[]))
+            </if>
+        </where>
+    </select>
+
+    <update id="updateSuperUserByUserIds">
+        UPDATE sys_user
+        SET is_super = #{isSuper}
+        WHERE is_deleted = 0
+          AND id IN
+        <foreach collection="userIds" item="userId" open="(" separator="," close=")">
+            #{userId}
+        </foreach>
+    </update>
+</mapper>

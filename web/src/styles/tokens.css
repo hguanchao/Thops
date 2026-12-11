@@ -1,0 +1,21 @@
+:root {
+  --th-bg: #f6f7f9;
+  --th-surface: #ffffff;
+  --th-border: #e5e7eb;
+  --th-text: #111827;
+  --th-text-muted: #6b7280;
+  --th-brand: #0f766e;
+  --th-brand-weak: #ccfbf1;
+
+  --th-radius-sm: 6px;
+  --th-radius-md: 10px;
+  --th-space-1: 4px;
+  --th-space-2: 8px;
+  --th-space-3: 12px;
+  --th-space-4: 16px;
+  --th-space-5: 24px;
+  --th-space-6: 32px;
+
+  --th-font: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --th-font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace;
+}

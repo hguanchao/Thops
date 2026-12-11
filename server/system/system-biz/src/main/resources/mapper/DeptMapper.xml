@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.th.system.biz.mapper.DeptMapper">
+    <resultMap id="BaseResultMap" type="com.th.system.api.entity.Dept">
+        <id column="id" jdbcType="BIGINT" property="id"/>
+        <result column="tenant_id" jdbcType="VARCHAR" property="tenantId"/>
+        <result column="parent_id" jdbcType="BIGINT" property="parentId"/>
+        <result column="ancestors" jdbcType="VARCHAR" property="ancestors"/>
+        <result column="code" jdbcType="VARCHAR" property="code"/>
+        <result column="name" jdbcType="VARCHAR" property="name"/>
+        <result column="status" jdbcType="TINYINT" property="status"/>
+        <result column="sort" jdbcType="INTEGER" property="sort"/>
+        <result column="create_user" jdbcType="BIGINT" property="createUser"/>
+        <result column="create_time" jdbcType="TIMESTAMP" property="createTime"/>
+        <result column="update_user" jdbcType="BIGINT" property="updateUser"/>
+        <result column="update_time" jdbcType="TIMESTAMP" property="updateTime"/>
+        <result column="is_deleted" jdbcType="TINYINT" property="isDeleted"/>
+    </resultMap>
+    <sql id="Base_Column_List">
+        id, tenant_id, parent_id, ancestors, code, name, status, sort, create_user, create_time,
+        update_user, update_time, is_deleted
+    </sql>
+
+    <select id="selectUserCountByIds" resultType="long">
+        SELECT COUNT(1)
+        FROM sys_user
+        WHERE is_deleted = 0
+          AND dept_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="selectSelfAndChildIdsByDeptIds" resultType="java.lang.Long">
+        SELECT id
+        FROM sys_dept
+        WHERE is_deleted = 0
+          AND (
+            id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+            <foreach collection="ids" item="id">
+                OR string_to_array(NULLIF(ancestors, ''), ',')::bigint[] @> ARRAY[#{id}]::bigint[]
+            </foreach>
+          )
+    </select>
+</mapper>

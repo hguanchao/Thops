@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.th.system.biz.mapper.TenantMapper">
+    <resultMap id="BaseResultMap" type="com.th.system.api.entity.Tenant">
+        <id column="id" jdbcType="BIGINT" property="id"/>
+        <result column="code" jdbcType="VARCHAR" property="code"/>
+        <result column="name" jdbcType="VARCHAR" property="name"/>
+        <result column="status" jdbcType="TINYINT" property="status"/>
+        <result column="create_user" jdbcType="BIGINT" property="createUser"/>
+        <result column="create_time" jdbcType="TIMESTAMP" property="createTime"/>
+        <result column="update_user" jdbcType="BIGINT" property="updateUser"/>
+        <result column="update_time" jdbcType="TIMESTAMP" property="updateTime"/>
+        <result column="is_deleted" jdbcType="TINYINT" property="isDeleted"/>
+    </resultMap>
+    <sql id="Base_Column_List">
+        id, code, name, status, create_user, create_time, update_user, update_time, is_deleted
+    </sql>
+
+    <select id="selectPageList" resultType="com.th.system.api.vo.TenantVO">
+        SELECT t1.id,
+               t1.code,
+               t1.name,
+               t1.status,
+               t2.nickname    AS createUser,
+               t1.create_time AS createTime
+        FROM sys_tenant t1
+                 LEFT JOIN sys_user t2 ON t1.create_user = t2.id
+        <where>
+            t1.is_deleted = 0
+            <if test="query.code != null and query.code != ''">
+                AND t1.code LIKE CONCAT('%', CONCAT(#{query.code}, '%'))
+            </if>
+            <if test="query.name != null and query.name != ''">
+                AND t1.name LIKE CONCAT('%', CONCAT(#{query.name}, '%'))
+            </if>
+            <if test="query.status != null">
+                AND t1.status = #{query.status}
+            </if>
+            <if test="query.createTime != null and query.createTime.length >= 2">
+                AND t1.create_time BETWEEN #{query.createTime[0]} AND #{query.createTime[1]}
+            </if>
+        </where>
+        ORDER BY t1.create_time
+    </select>
+</mapper>

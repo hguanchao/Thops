@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" font-family="Microsoft YaHei, PingFang SC, Segoe UI, sans-serif">
+  <defs>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="7.5" refY="3" orient="auto"><path d="M0,0 L0,6 L7.5,3 z" fill="#94a3b8"/></marker>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.07"/></filter>
+  </defs>
+  <style>
+    .t{font-size:29px;font-weight:700;fill:#0f172a}
+    .st{font-size:13.5px;fill:#64748b}
+    .lt{font-size:13.5px;font-weight:700;fill:#334155}
+    .ls{font-size:11.5px;fill:#7c8899}
+    .h{font-size:15.5px;font-weight:700;fill:#0f172a}
+    .b{font-size:12.5px;fill:#475569}
+    .s{font-size:11.5px;fill:#64748b}
+    .c{font-size:12px;fill:#334155}
+    .cap{font-size:11px;fill:#94a3b8}
+  </style>
+
+  <rect width="1600" height="1000" fill="#ffffff"/>
+
+  <!-- 标题 -->
+  <text class="t" x="48" y="54">Thops 技术架构图</text>
+  <text class="st" x="48" y="80">四进程 + 双执行体 ｜ JDK 21 · Spring Boot 4.0.9 · Spring Cloud 2025.1 ｜ PostgreSQL 16 · Redis 7 · Nacos ｜ React 19 + Vite 8 + AntD 6</text>
+  <text class="s" x="1552" y="54" text-anchor="end">v1.1 ｜ 2026-12-11</text>
+  <text class="s" x="1552" y="76" text-anchor="end">对应 docs/设计文档.md §2 §3</text>
+
+  <!-- ① 接入层 -->
+  <rect x="48" y="110" width="1504" height="140" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="56" y="122" width="4" height="116" rx="2" fill="#2563eb"/>
+  <text class="lt" x="72" y="142">① 接入层</text>
+  <text class="ls" x="72" y="162">客户端与外部系统</text>
+
+  <rect x="190" y="134" width="426" height="92" rx="10" fill="#dbeafe" stroke="#60a5fa" filter="url(#sh)"/>
+  <text class="h" x="206" y="162">thops-web　前端工程</text>
+  <text class="b" x="206" y="186">React 19.3 · TypeScript 7 · Vite 8.4 · AntD 6.7</text>
+  <text class="b" x="206" y="208">React Flow 13 · TanStack Query 5 · Zustand 5</text>
+
+  <rect x="646" y="134" width="426" height="92" rx="10" fill="#f1f5f9" stroke="#cbd5e1" filter="url(#sh)"/>
+  <text class="h" x="662" y="162">代码托管（三类源）</text>
+  <text class="b" x="662" y="186">GitHub · Gitee · GitLab</text>
+  <text class="b" x="662" y="208">push / MR / Tag → webhook（三种验签头）</text>
+
+  <rect x="1102" y="134" width="426" height="92" rx="10" fill="#f1f5f9" stroke="#cbd5e1" filter="url(#sh)"/>
+  <text class="h" x="1118" y="162">企业微信 · 钉钉</text>
+  <text class="b" x="1118" y="186">审批卡片（模板卡片 / ActionCard）</text>
+  <text class="b" x="1118" y="208">审批回调 → 平台（双通道幂等）</text>
+
+  <!-- 箭头：接入 → 网关 -->
+  <line x1="403" y1="226" x2="403" y2="284" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="859" y1="226" x2="859" y2="284" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="1315" y1="226" x2="1315" y2="284" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- ② 网关层 -->
+  <rect x="48" y="276" width="1504" height="80" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="56" y="288" width="4" height="56" rx="2" fill="#0891b2"/>
+  <text class="lt" x="72" y="308">② 网关层</text>
+  <text class="ls" x="72" y="328">统一入口</text>
+
+  <rect x="190" y="288" width="1340" height="56" rx="10" fill="#cffafe" stroke="#22d3ee" filter="url(#sh)"/>
+  <text class="h" x="208" y="313">thops-gateway　:9100</text>
+  <text class="b" x="208" y="334">Spring Cloud Gateway (WebFlux) · discovery.locator + StripPrefix=1 · 全局 CORS · 免登录白名单仅 /api/webhook /api/callback /api/approval</text>
+
+  <!-- 箭头：网关 → 应用服务 -->
+  <line x1="700" y1="344" x2="700" y2="398" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+  <line x1="940" y1="344" x2="940" y2="398" stroke="#94a3b8" stroke-width="1.6" marker-end="url(#ar)"/>
+
+  <!-- ③ 核心运行区 -->
+  <rect x="48" y="382" width="1504" height="334" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="56" y="394" width="4" height="310" rx="2" fill="#059669"/>
+  <text class="lt" x="72" y="414">③ 核心运行区</text>
+  <text class="ls" x="72" y="434">四进程 + 双执行体</text>
+
+  <!-- 执行侧 -->
+  <rect x="190" y="402" width="350" height="294" rx="12" fill="#f5f3ff" stroke="#c4b5fd" stroke-dasharray="6 4"/>
+  <text class="h" x="204" y="428" font-size="13.5">执行侧（CI / CD 执行体）</text>
+  <rect x="204" y="440" width="322" height="64" rx="8" fill="#ede9fe" stroke="#a78bfa"/>
+  <text class="c" x="216" y="462" font-weight="700">Jenkins + Groovy 共享库</text>
+  <text class="s" x="216" y="480">拉代码 → 构建 → 单测 → 质量扫描</text>
+  <text class="s" x="216" y="496">镜像推送 · 每阶段回调 /api/callback/stage</text>
+  <rect x="204" y="514" width="322" height="64" rx="8" fill="#ede9fe" stroke="#a78bfa"/>
+  <text class="c" x="216" y="536" font-weight="700">平台执行器 StepExecutor</text>
+  <text class="s" x="216" y="554">SshStepExecutor · DockerStepExecutor</text>
+  <text class="s" x="216" y="570">K8sStepExecutor（fabric8 / kubectl）</text>
+  <text class="s" x="204" y="606">跨执行体只经制品衔接，不共享 workspace；</text>
+  <text class="s" x="204" y="626">质量门禁共用 qualityGate.groovy。</text>
+  <text class="s" x="204" y="656">执行结果统一落 dev_run_stage / dev_gate_result，</text>
+  <text class="s" x="204" y="676">状态唯一来源在平台。</text>
+
+  <!-- 应用服务 -->
+  <rect x="576" y="402" width="488" height="294" rx="12" fill="#ecfdf5" stroke="#6ee7b7" stroke-dasharray="6 4"/>
+  <text class="h" x="590" y="428" font-size="13.5">应用服务（4 个进程）</text>
+  <text class="cap" x="1050" y="428" text-anchor="end">→ 下发 job ／ → 调执行器 ／ → 读写数据</text>
+  <rect x="590" y="440" width="222" height="64" rx="8" fill="#d1fae5" stroke="#34d399"/>
+  <text class="c" x="602" y="462" font-weight="700">thops-auth　:9101</text>
+  <text class="s" x="602" y="480">验证码 · 登录 · 登出</text>
+  <text class="s" x="602" y="496">JWT 签发与续签 · 权限集装载</text>
+  <rect x="828" y="440" width="222" height="64" rx="8" fill="#d1fae5" stroke="#34d399"/>
+  <text class="c" x="840" y="462" font-weight="700">thops-system　:9102</text>
+  <text class="s" x="840" y="480">用户 角色 菜单 部门</text>
+  <text class="s" x="840" y="496">岗位 字典 区域 参数</text>
+
+  <rect x="590" y="514" width="460" height="164" rx="8" fill="#d1fae5" stroke="#10b981" stroke-width="1.4"/>
+  <text class="c" x="604" y="538" font-weight="700" font-size="13">thops-devops　:9103　业务主服务</text>
+  <text class="s" x="604" y="562">M1 代码源 · M2 应用 · M3 编排 · M4 持续集成</text>
+  <text class="s" x="604" y="584">M5 制品 · M6 发布 · M7 环境 · M8 审批与门禁</text>
+  <text class="s" x="604" y="606">M9 通知 · M10 AI 归因 · M11 审计统计</text>
+  <text class="s" x="604" y="628">M12 任务市场（二期）</text>
+  <text class="s" x="604" y="652">权限码 thops:{资源}:{动作} · @PreAuthorize 兜底</text>
+  <text class="s" x="604" y="670">不做多租户，隔离维度为「项目 / 应用」</text>
+
+  <!-- 数据与中间件 -->
+  <rect x="1100" y="402" width="430" height="294" rx="12" fill="#fff7ed" stroke="#fdba74" stroke-dasharray="6 4"/>
+  <text class="h" x="1114" y="428" font-size="13.5">数据与中间件</text>
+  <rect x="1114" y="440" width="402" height="54" rx="8" fill="#ffedd5" stroke="#fb923c"/>
+  <text class="c" x="1126" y="461" font-weight="700">PostgreSQL 16</text>
+  <text class="s" x="1126" y="481">sys_* 12 张 · dev_* 24 张 · pgvector 预留</text>
+  <rect x="1114" y="506" width="402" height="54" rx="8" fill="#ffedd5" stroke="#fb923c"/>
+  <text class="c" x="1126" y="527" font-weight="700">Redis 7</text>
+  <text class="s" x="1126" y="547">token · 幂等 · 信号量 · 验证码</text>
+  <rect x="1114" y="572" width="402" height="54" rx="8" fill="#ffedd5" stroke="#fb923c"/>
+  <text class="c" x="1126" y="593" font-weight="700">Nacos 2.x</text>
+  <text class="s" x="1126" y="613">配置中心 + 服务注册（4 个 dataId）</text>
+  <rect x="1114" y="638" width="402" height="54" rx="8" fill="#ffedd5" stroke="#fb923c"/>
+  <text class="c" x="1126" y="659" font-weight="700">Harbor</text>
+  <text class="s" x="1126" y="679">镜像仓库 · tag + digest（平台只存元数据）</text>
+
+  <!-- ④ 公共组件 -->
+  <rect x="48" y="742" width="1504" height="96" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="56" y="754" width="4" height="72" rx="2" fill="#d97706"/>
+  <text class="lt" x="72" y="774">④ 公共组件</text>
+  <text class="ls" x="72" y="794">被各服务单向依赖</text>
+
+  <rect x="190" y="756" width="213" height="62" rx="8" fill="#fef3c7" stroke="#fbbf24"/>
+  <text class="c" x="202" y="780" font-weight="700" font-size="12">thops-common-core</text>
+  <text class="s" x="202" y="800">R&lt;T&gt; · 异常 · 枚举 · 工具</text>
+  <rect x="415" y="756" width="213" height="62" rx="8" fill="#fef3c7" stroke="#fbbf24"/>
+  <text class="c" x="427" y="780" font-weight="700" font-size="12">thops-common-jdbc</text>
+  <text class="s" x="427" y="800">MP 插件 · 分页 · 审计填充</text>
+  <rect x="640" y="756" width="213" height="62" rx="8" fill="#fef3c7" stroke="#fbbf24"/>
+  <text class="c" x="652" y="780" font-weight="700" font-size="12">thops-common-security</text>
+  <text class="s" x="652" y="800">JWT · AuthUtil · AES-GCM</text>
+  <rect x="865" y="756" width="213" height="62" rx="8" fill="#fef3c7" stroke="#fbbf24"/>
+  <text class="c" x="877" y="780" font-weight="700" font-size="12">thops-common-cache</text>
+  <text class="s" x="877" y="800">Redis 封装 · Redisson</text>
+  <rect x="1090" y="756" width="213" height="62" rx="8" fill="#fef3c7" stroke="#fbbf24"/>
+  <text class="c" x="1102" y="780" font-weight="700" font-size="12">thops-common-web</text>
+  <text class="s" x="1102" y="800">全局异常 · 脱敏</text>
+  <rect x="1315" y="756" width="213" height="62" rx="8" fill="#fef3c7" stroke="#fbbf24"/>
+  <text class="c" x="1327" y="780" font-weight="700" font-size="12">thops-common-ai</text>
+  <text class="s" x="1327" y="800">ChatClient 装配</text>
+
+  <!-- ⑤ 运维 -->
+  <rect x="48" y="864" width="1504" height="80" rx="14" fill="#f8fafc" stroke="#e2e8f0"/>
+  <rect x="56" y="876" width="4" height="56" rx="2" fill="#64748b"/>
+  <text class="lt" x="72" y="896">⑤ 运维与</text>
+  <text class="lt" x="72" y="916">可观测</text>
+
+  <rect x="190" y="878" width="254" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text class="c" x="204" y="905">Log4j2 分级日志（THOPS_LOG_DIR）</text>
+  <rect x="458" y="878" width="254" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text class="c" x="472" y="905">Actuator /health 探活</text>
+  <rect x="726" y="878" width="254" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text class="c" x="740" y="905">ShedLock 定时任务</text>
+  <rect x="994" y="878" width="254" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text class="c" x="1008" y="905">PG 每日全量 + WAL 归档</text>
+  <rect x="1262" y="878" width="254" height="44" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text class="c" x="1276" y="905">THOPS_* 环境变量注入</text>
+
+  <!-- 页脚 -->
+  <line x1="48" y1="962" x2="1552" y2="962" stroke="#e2e8f0"/>
+  <text class="cap" x="48" y="984">依赖方向：biz → api → common　｜　平台是状态唯一来源：Jenkins 只执行、Harbor 只存镜像、IM 只做入口　｜　跨执行体只经「制品登记」衔接</text>
+  <text class="cap" x="1552" y="984" text-anchor="end">Thops · 企业级 CI/CD 平台</text>
+</svg>

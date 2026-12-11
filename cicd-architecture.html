@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>企业级 CI/CD 平台 · 系统架构（v0.4 定稿方向）</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --ink:#12151a; --sub:#5c6675; --line:#e2e7ef;
+    --blue:#2f6bff; --violet:#7a4dff; --teal:#0f9f8f; --orange:#e8830c; --green:#2f9e5f; --pink:#d24a8c; --slate:#6b7787;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-size:14px; line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1160px; margin:0 auto; padding:40px 24px 72px}
+
+  .eyebrow{display:inline-flex; align-items:center; gap:8px; font-size:12px; letter-spacing:.08em; color:var(--sub); text-transform:uppercase}
+  .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block}
+  h1{font-size:30px; line-height:1.3; margin:10px 0 8px; font-weight:700; letter-spacing:-.01em}
+  .sub{color:var(--sub); font-size:14px; margin:0}
+  .legend{display:flex; flex-wrap:wrap; gap:8px; margin-top:20px}
+  .chip{display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:4px 10px; border-radius:999px; background:#fff; border:1px solid var(--line); color:var(--sub)}
+  .chip b{width:8px;height:8px;border-radius:2px;display:inline-block}
+
+  section{margin-top:44px}
+  .sec-head{display:flex; align-items:baseline; gap:12px; margin-bottom:16px}
+  .sec-no{font-size:12px; font-weight:700; color:var(--blue); letter-spacing:.06em}
+  h2{font-size:18px; margin:0; font-weight:700}
+  .sec-note{color:var(--sub); font-size:13px; margin-left:auto}
+
+  .panel{background:var(--card); border:1px solid var(--line); border-radius:16px; padding:22px}
+
+  .layer{display:grid; grid-template-columns:150px 1fr; gap:18px; align-items:start}
+  .layer-head{display:flex; flex-direction:column; gap:2px; padding-top:10px}
+  .tag{display:inline-block; font-size:11px; font-weight:700; letter-spacing:.06em; padding:3px 8px; border-radius:5px; width:max-content}
+  .tag-entry{background:#eef1f5; color:var(--slate)}
+  .tag-ctrl{background:#eaf0ff; color:var(--blue)}
+  .tag-ci{background:#fff2e0; color:#c26a00}
+  .tag-cd{background:#f1ecff; color:var(--violet)}
+  .tag-art{background:#e6f7f5; color:var(--teal)}
+  .tag-obs{background:#e9f6ee; color:var(--green)}
+  .tag-ai{background:#fdeaf2; color:var(--pink)}
+  .layer-desc{font-size:12px; color:var(--sub); padding-left:2px}
+
+  .boxes{display:grid; grid-template-columns:repeat(auto-fill,minmax(136px,1fr)); gap:10px}
+  .box{border:1px solid var(--line); border-radius:10px; padding:10px 12px; background:#fcfdff}
+  .box .t{display:block; font-size:13px; font-weight:500; line-height:1.45}
+  .box .d{display:block; font-size:11px; color:var(--sub); margin-top:3px; line-height:1.45}
+  .box.entry{border-color:#dde3ea; background:#fafbfc}
+  .box.ctrl{border-color:#d6e0ff; background:#fbfcff}
+  .box.ci{border-color:#f6dfc2; background:#fffcf7}
+  .box.cd{border-color:#e3daff; background:#fdfcff}
+  .box.art{border-color:#cfeeea; background:#fbfefd}
+  .box.obs{border-color:#d5ecdd; background:#fcfffd}
+  .box.ai{border-color:#f7d4e4; background:#fffbfd}
+  .box.key{border-width:2px}
+
+  .v-arrow{display:flex; align-items:center; gap:12px; padding:6px 0 6px 150px; color:#c3cbd8}
+  .v-arrow .stem{width:1px; height:16px; background:#d8dee9; margin-left:22px}
+  .v-arrow .dot{font-size:11px; color:#9aa5b4}
+
+  .flow{display:flex; align-items:stretch; gap:0; flex-wrap:wrap}
+  .fstep{flex:1 1 118px; min-width:118px; border:1px solid var(--line); border-radius:12px; padding:11px; background:#fcfdff}
+  .fstep.ci{border-color:#f6dfc2; background:#fffcf7}
+  .fstep.cd{border-color:#e3daff; background:#fdfcff}
+  .fstep.man{border-color:#f6dfc2; background:#fffcf7}
+  .fstep .n{display:inline-block; font-size:11px; font-weight:700; color:#fff; background:var(--blue); border-radius:4px; padding:1px 6px; margin-bottom:6px}
+  .fstep.ci .n{background:#c26a00}
+  .fstep.cd .n{background:var(--violet)}
+  .fstep .t{display:block; font-weight:500; font-size:12.5px; line-height:1.4}
+  .fstep .d{display:block; font-size:11px; color:var(--sub); margin-top:3px; line-height:1.45}
+  .farrow{display:flex; align-items:center; justify-content:center; width:20px; color:#b9c3d1; font-size:14px; flex:0 0 auto}
+
+  .lane{margin-top:18px}
+  .lane:first-child{margin-top:0}
+  .lane-head{display:flex; align-items:center; gap:8px; margin-bottom:10px}
+  .lane-head .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+  .lane-head .t{font-size:13px; font-weight:700}
+  .lane-head .d{font-size:12px; color:var(--sub)}
+
+  table{width:100%; border-collapse:collapse; font-size:12.5px}
+  th,td{text-align:left; padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top}
+  th{background:#f7f9fc; font-weight:700; color:#3d4757; font-size:12px}
+  td:first-child{font-weight:500}
+  tbody tr:last-child td{border-bottom:none}
+  .yes{color:var(--green); font-weight:700}
+  .no{color:#c3cbd8}
+  .part{color:var(--orange); font-weight:700}
+  .stop{color:#d24a8c; font-weight:700}
+  tr.pick td{background:#f6faff}
+  tr.pick td:first-child{box-shadow:inset 3px 0 0 var(--blue)}
+
+  .nest{border:1px solid #d6e0ff; border-radius:12px; padding:14px 16px; background:#fbfcff}
+  .nest .lbl{font-size:12px; font-weight:700; color:var(--blue)}
+  .nest .hint{font-size:11px; color:var(--sub); margin-left:8px; font-weight:400}
+  .nest .inner{margin-top:12px; border:1px solid #f6dfc2; border-radius:10px; padding:12px 14px; background:#fffcf7}
+  .nest .inner .lbl{color:#c26a00}
+  .nest .inner .inner{border-color:#e3daff; background:#fdfcff}
+  .nest .inner .inner .lbl{color:var(--violet)}
+  .nest .inner .inner .inner{border-color:#cfeeea; background:#fbfefd}
+  .nest .inner .inner .inner .lbl{color:var(--teal)}
+
+  .grid3{display:grid; grid-template-columns:repeat(3,1fr); gap:14px}
+  .grid2{display:grid; grid-template-columns:repeat(2,1fr); gap:14px}
+  .cell{border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:#fcfdff}
+  .cell .h{display:block; font-weight:700; font-size:13px; margin-bottom:6px}
+  .cell ul{margin:0; padding-left:16px}
+  .cell li{font-size:12px; color:var(--sub); margin:3px 0; line-height:1.55}
+
+  .grid-model{display:grid; grid-template-columns:repeat(3,1fr); gap:12px}
+  .mcard{border:1px solid var(--line); border-radius:12px; padding:14px; background:#fcfdff}
+  .mcard .h{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; margin-bottom:8px}
+  .mcard .h em{width:7px;height:7px;border-radius:50%;display:inline-block; font-style:normal}
+  .tbls{display:flex; flex-wrap:wrap; gap:5px}
+  .tbls span{font-size:11px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:#f1f4f9; border:1px solid #e6eaf1; border-radius:5px; padding:2px 6px; color:#3d4757}
+  .tbls span.new{background:#eaf0ff; border-color:#d6e0ff; color:#2f6bff; font-weight:700}
+
+  .dec{display:grid; grid-template-columns:26px 1fr; gap:12px; padding:11px 0; border-bottom:1px dashed #e6eaf1}
+  .dec:last-child{border-bottom:none}
+  .dec .i{width:22px;height:22px;border-radius:6px;background:#e9f6ee;color:var(--green);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+  .dec .c{display:block; font-size:13px; font-weight:500}
+  .dec .r{display:block; font-size:12px; color:var(--sub); margin-top:2px; line-height:1.55}
+
+  .qs{counter-reset:q; display:grid; grid-template-columns:1fr; gap:12px}
+  .q{border:1px solid #f3dfc6; background:#fffdf8; border-radius:10px; padding:12px 14px; font-size:13px; position:relative; padding-left:38px}
+  .q::before{counter-increment:q; content:"Q" counter(q); position:absolute; left:12px; top:12px; font-size:11px; font-weight:700; color:var(--orange)}
+  .q .rec{display:block; font-size:11.5px; color:var(--sub); margin-top:5px}
+
+  .chain{display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:12px; color:var(--sub)}
+  .cbox{border:1px solid var(--line); border-radius:8px; padding:6px 10px; background:#fcfdff}
+
+  .verdict{border-left:3px solid var(--blue); background:#f6faff; padding:14px 16px; border-radius:0 10px 10px 0; font-size:13px; line-height:1.7}
+  .verdict b{color:var(--blue)}
+
+  footer{margin-top:48px; padding-top:16px; border-top:1px solid var(--line); font-size:12px; color:#8d97a6; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px}
+
+  @media (max-width:820px){
+    .layer{grid-template-columns:1fr}
+    .layer-head{flex-direction:row; align-items:center; gap:8px; padding-top:0}
+    .v-arrow{padding-left:0}
+    .v-arrow .stem{margin-left:0}
+    .grid3,.grid2,.grid-model{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow"><i></i><span>v0.4 · 方向已定：CI 与 CD 分开执行</span></div>
+  <h1>企业级 CI/CD 平台 · 系统架构</h1>
+  <p class="sub">Jenkins 做 CI 到制品为止，平台做 CD 从制品开始；一条逻辑流水线，两个执行体。</p>
+
+  <div class="legend">
+    <span class="chip"><b style="background:#6b7787"></b>入口</span>
+    <span class="chip"><b style="background:#2f6bff"></b>控制面</span>
+    <span class="chip"><b style="background:#e8830c"></b>CI 执行（Jenkins）</span>
+    <span class="chip"><b style="background:#7a4dff"></b>CD 执行（平台）</span>
+    <span class="chip"><b style="background:#0f9f8f"></b>制品</span>
+    <span class="chip"><b style="background:#2f9e5f"></b>观测</span>
+    <span class="chip"><b style="background:#d24a8c"></b>AI 旁路</span>
+  </div>
+
+  <!-- ============ 01 ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-no">01</span>
+      <h2>总体架构</h2>
+      <span class="sec-note">单组织，project 级隔离</span>
+    </div>
+
+    <div class="panel">
+
+      <div class="layer">
+        <div class="layer-head"><span class="tag tag-entry">入口层</span></div>
+        <div class="boxes">
+          <div class="box entry"><span class="t">Web 控制台</span><span class="d">编排 / 发布 / 审批</span></div>
+          <div class="box entry"><span class="t">CLI / OpenAPI</span><span class="d">外部系统集成</span></div>
+          <div class="box entry"><span class="t">Webhook 三源</span><span class="d">GitHub · Gitee · GitLab</span></div>
+          <div class="box entry"><span class="t">手动触发</span><span class="d">按应用选参数发起</span></div>
+          <div class="box entry"><span class="t">定时</span><span class="d">cron 与重跑</span></div>
+        </div>
+      </div>
+
+      <div class="v-arrow"><div class="stem"></div><span class="dot">↓</span></div>
+
+      <div class="layer">
+        <div class="layer-head"><span class="tag tag-ctrl">控制面</span><span class="layer-desc">定义与状态的唯一真相</span></div>
+        <div class="boxes">
+          <div class="box ctrl"><span class="t">项目与应用</span><span class="d">project → application</span></div>
+          <div class="box ctrl"><span class="t">RBAC</span><span class="d">角色 + 项目范围</span></div>
+          <div class="box ctrl"><span class="t">模板中心</span><span class="d">不可变版本，可强制</span></div>
+          <div class="box ctrl"><span class="t">混合流水线定义</span><span class="d">stage 标注执行体</span></div>
+          <div class="box ctrl"><span class="t">环境与目标</span><span class="d">ssh / docker / k8s</span></div>
+          <div class="box ctrl"><span class="t">审批中心</span><span class="d">企微 + 钉钉双通道</span></div>
+          <div class="box ctrl"><span class="t">变量与密钥</span><span class="d">项目 / 环境 / 流水线三档</span></div>
+        </div>
+      </div>
+
+      <div class="v-arrow"><div class="stem"></div><span class="dot">↓ 派发构建 / 回传结果</span></div>
+
+      <div class="layer">
+        <div class="layer-head"><span class="tag tag-ci">CI 执行面</span><span class="layer-desc">Jenkins，到制品为止</span></div>
+        <div class="boxes">
+          <div class="box ci"><span class="t">Jenkins Controller</span><span class="d">folder 按项目分</span></div>
+          <div class="box ci"><span class="t">Agent 池</span><span class="d">label 路由与配额</span></div>
+          <div class="box ci"><span class="t">Shared Library</span><span class="d">强制阶段唯一来源</span></div>
+          <div class="box ci"><span class="t">构建与缓存</span><span class="d">Maven / npm</span></div>
+          <div class="box ci"><span class="t">一应用一 Job</span><span class="d">只负责 CI，不碰部署</span></div>
+        </div>
+      </div>
+
+      <div class="v-arrow"><div class="stem"></div><span class="dot">↓ 交付边界：制品入库</span></div>
+
+      <div class="layer">
+        <div class="layer-head"><span class="tag tag-art">制品层</span><span class="layer-desc">CI 与 CD 的接缝</span></div>
+        <div class="boxes">
+          <div class="box art key"><span class="t">Harbor / Nexus</span><span class="d">按项目分 project</span></div>
+          <div class="box art"><span class="t">digest 唯一键</span><span class="d">tag 仅为别名</span></div>
+          <div class="box art"><span class="t">SBOM + 签名</span><span class="d">CycloneDX / Cosign</span></div>
+          <div class="box art"><span class="t">扫描结论</span><span class="d">挂制品，多环境复用</span></div>
+          <div class="box art"><span class="t">晋级记录</span><span class="d">同二进制跨环境</span></div>
+        </div>
+      </div>
+
+      <div class="v-arrow"><div class="stem"></div><span class="dot">↓ 平台接管</span></div>
+
+      <div class="layer">
+        <div class="layer-head"><span class="tag tag-cd">CD 执行面</span><span class="layer-desc">平台自研，从制品开始</span></div>
+        <div class="boxes">
+          <div class="box cd key"><span class="t">发布编排器</span><span class="d">按环境推进与回滚</span></div>
+          <div class="box cd"><span class="t">部署执行器</span><span class="d">统一调度</span></div>
+          <div class="box cd"><span class="t">SSH 插件</span><span class="d">主机上传 / 脚本</span></div>
+          <div class="box cd"><span class="t">Docker 插件</span><span class="d">容器拉起与替换</span></div>
+          <div class="box cd"><span class="t">K8s 插件</span><span class="d">kubectl / rollout</span></div>
+          <div class="box cd"><span class="t">策略引擎</span><span class="d">滚动 / 蓝绿 / 金丝雀</span></div>
+          <div class="box cd"><span class="t">回滚判定</span><span class="d">读指标自动回滚</span></div>
+        </div>
+      </div>
+
+      <div class="v-arrow"><div class="stem"></div><span class="dot">↓ 全链路埋点</span></div>
+
+      <div class="layer">
+        <div class="layer-head"><span class="tag tag-obs">观测层</span><span class="layer-desc">证明它靠谱</span></div>
+        <div class="boxes">
+          <div class="box obs"><span class="t">Prometheus / Grafana</span><span class="d">集群与应用指标</span></div>
+          <div class="box obs"><span class="t">统一时间轴</span><span class="d">CI 段 + 发布段合成一条</span></div>
+          <div class="box obs"><span class="t">DORA 四指标</span><span class="d">按项目 / 应用聚合</span></div>
+          <div class="box obs"><span class="t">审计日志</span><span class="d">谁放了什么版本</span></div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="panel" style="margin-top:14px; border-color:#f7d4e4; background:#fffbfd">
+      <div class="layer">
+        <div class="layer-head"><span class="tag tag-ai">AI 旁路</span><span class="layer-desc">不参与执行决策</span></div>
+        <div class="boxes">
+          <div class="box ai"><span class="t">AiGateway</span><span class="d">薄封装，可换实现</span></div>
+          <div class="box ai"><span class="t">失败归因 · 首期</span><span class="d">Jenkins 日志 → 根因</span></div>
+          <div class="box ai"><span class="t">漏洞收敛</span><span class="d">300 条排成 4 条</span></div>
+          <div class="box ai"><span class="t">相似案例</span><span class="d">嵌在失败页</span></div>
+          <div class="box ai"><span class="t">风险评分</span><span class="d">影响灰度与审批级</span></div>
+        </div>
+      </div>
+      <p class="sub" style="margin:14px 0 0; font-size:12px">只读 run / 日志 / 制品元数据；输出建议与评分，不改变构建、门禁、部署的确定性结果。</p>
+    </div>
+  </section>
+
+  <!-- ============ 02 ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-no">02</span>
+      <h2>为什么 CI 与 CD 分开执行</h2>
+      <span class="sec-note">三种形态里选第二种</span>
+    </div>
+
+    <div class="panel">
+      <table>
+        <thead><tr><th><span>形态</span></th><th><span>谁做编排</span></th><th><span>典型代表</span></th><th><span>代价</span></th></tr></thead>
+        <tbody>
+          <tr><td><span>Jenkins 全包</span></td><td><span>Jenkins</span></td><td><span>中小团队、单环境项目</span></td><td><span>环境、审批、灰度一律做不细</span></td></tr>
+          <tr class="pick"><td><span>平台在上，Jenkins 在下</span></td><td><span class="yes">平台</span></td><td><span>云效 Flow + AppStack、CodeArts、CODING、Argo CD 生态</span></td><td><span>要多做一层编排（主流选择）</span></td></tr>
+          <tr><td><span>Jenkins 在上 + 外部部署工具</span></td><td><span>Jenkins</span></td><td><span>Jenkins + UCD / XL Deploy / Tower</span></td><td><span>双状态机、轮询粘合、超时语义模糊</span></td></tr>
+        </tbody>
+      </table>
+
+      <div class="verdict" style="margin-top:16px">
+        <b>结论：选第二种。</b>边界画在“制品入库”这一刻——Jenkins 交出制品就结束，平台接过制品开始发布。<br>
+        决定性理由：审批要出企微 / 钉钉卡片，Jenkins 发不出、也管不了会签与超时升级。审批一旦落在平台，部署就必须由平台推进。
+      </div>
+
+      <div class="grid3" style="margin-top:16px">
+        <div class="cell"><span class="h">分成之后少做三样</span><ul><li>不用写 Jenkins 轮询层</li><li>不用处理“Jenkins 超时但部署仍在跑”</li><li>不用维护两套 deployment 状态机</li></ul></div>
+        <div class="cell"><span class="h">多做一样</span><ul><li>平台侧发布编排入口</li><li>CI 段与发布段的统一时间轴</li><li>成本净值为负（比回调模式省）</li></ul></div>
+        <div class="cell"><span class="h">什么时候不该分</span><ul><li>只有一两个环境</li><li>没有审批要求</li><li>部署就是 scp 一个包</li><li>这四件事缺三件，就不值得分</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 03 ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-no">03</span>
+      <h2>一次完整发布的链路</h2>
+      <span class="sec-note">一段在 Jenkins，一段在平台</span>
+    </div>
+
+    <div class="panel">
+      <div class="lane">
+        <div class="lane-head"><span class="dot" style="background:#e8830c"></span><span class="t">CI 段 · Jenkins</span><span class="d">到制品为止，结束即退出</span></div>
+        <div class="flow">
+          <div class="fstep ci"><span class="n">1</span><span class="t">checkout</span><span class="d">三源代码源</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep ci"><span class="n">2</span><span class="t">build</span><span class="d">Maven / npm + 缓存</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep ci"><span class="n">3</span><span class="t">unit test</span><span class="d">覆盖率门禁</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep ci"><span class="n">4</span><span class="t">sonar</span><span class="d">质量门</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep ci"><span class="n">5</span><span class="t">build image</span><span class="d">多阶段构建</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep ci"><span class="n">6</span><span class="t">trivy</span><span class="d">扫镜像</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep ci"><span class="n">7</span><span class="t">push</span><span class="d">Harbor</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep ci"><span class="n">8</span><span class="t">登记制品</span><span class="d">跨系统交接点</span></div>
+        </div>
+      </div>
+
+      <div class="lane">
+        <div class="lane-head"><span class="dot" style="background:#7a4dff"></span><span class="t">CD 段 · 平台</span><span class="d">从制品开始，按环境推进</span></div>
+        <div class="flow">
+          <div class="fstep cd"><span class="n">1</span><span class="t">dev</span><span class="d">自动部署 + 健康检查</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep cd"><span class="n">2</span><span class="t">test</span><span class="d">自动或一键 + 冒烟</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep cd"><span class="n">3</span><span class="t">staging</span><span class="d">一键 + 接口验证</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep cd"><span class="n">4</span><span class="t">prod 审批</span><span class="d">企微 / 钉钉三级</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep cd"><span class="n">5</span><span class="t">灰度发布</span><span class="d">10% → 50% → 100%</span></div>
+          <div class="farrow">→</div>
+          <div class="fstep cd"><span class="n">6</span><span class="t">观察 / 回滚</span><span class="d">指标驱动</span></div>
+        </div>
+      </div>
+
+      <table style="margin-top:18px">
+        <thead><tr><th><span>环境</span></th><th><span>触发</span></th><th><span>审批</span></th><th><span>验证</span></th><th><span>失败处置</span></th></tr></thead>
+        <tbody>
+          <tr><td><span>dev</span></td><td><span class="yes">制品入库即自动</span></td><td><span class="no">无</span></td><td><span>健康检查</span></td><td><span>停工 + 通知</span></td></tr>
+          <tr><td><span>test</span></td><td><span class="yes">自动或一键</span></td><td><span class="no">无</span></td><td><span>冒烟</span></td><td><span>停</span></td></tr>
+          <tr><td><span>staging</span></td><td><span class="part">一键</span></td><td><span>项目负责人</span></td><td><span>冒烟 + 接口</span></td><td><span>停</span></td></tr>
+          <tr><td><span>prod</span></td><td><span class="part">手动</span></td><td><span class="stop">企微 / 钉钉三级</span></td><td><span>灰度观察</span></td><td><span class="stop">自动回滚</span></td></tr>
+        </tbody>
+      </table>
+
+      <p class="sub" style="margin:14px 0 0; font-size:12px">自动与手动两条入口最终落到同一张 <b>pipeline_run</b>；平台前端把 CI 段与发布段合成一条时间轴，点任一节点能跳回 Jenkins 那次构建。</p>
+    </div>
+  </section>
+
+  <!-- ============ 04 ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-no">04</span>
+      <h2>一条流水线，两个执行体</h2>
+      <span class="sec-note">关键在 stage.executor_type</span>
+    </div>
+
+    <div class="panel">
+      <div class="nest">
+        <span class="lbl">流水线 Pipeline</span><span class="hint">一条逻辑定义，界面上不分段</span>
+        <div class="inner">
+          <span class="lbl">CI 段 Stage</span><span class="hint">executor = jenkins；由共享库执行，结果回传</span>
+          <div class="inner">
+            <span class="lbl">CD 段 Stage</span><span class="hint">executor = platform；由发布编排器执行</span>
+            <div class="inner">
+              <span class="lbl">Step</span><span class="hint">CI 段是 sh / 插件；CD 段是部署插件（ssh / docker / k8s）</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid3" style="margin-top:16px">
+        <div class="cell">
+          <span class="h">为什么用一张定义</span>
+          <ul><li>用户看的是“一次发布”，不是两个系统</li><li>审计、度量、权限只需一套口径</li><li>换执行体（比如将来换掉 Jenkins）只改 executor</li></ul>
+        </div>
+        <div class="cell">
+          <span class="h">强制度怎么保证</span>
+          <ul><li>项目侧 Jenkinsfile 极薄：只声明参数与开关</li><li>真实逻辑在共享库 standardJavaService()</li><li>CI 段强制 stage 由共享库注入，不可删</li></ul>
+        </div>
+        <div class="cell">
+          <span class="h">状态怎么回传</span>
+          <ul><li>共享库在阶段边界发事件，按 run_id 幂等落库</li><li>日志存锚点不存全文</li><li>Jenkins 失联时标 UNKNOWN，不标成功</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 05 ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-no">05</span>
+      <h2>数据模型</h2>
+      <span class="sec-note">蓝色为本次调整</span>
+    </div>
+
+    <div class="panel">
+      <div class="grid-model">
+        <div class="mcard">
+          <div class="h"><em style="background:#6b7787"></em>组织与接入</div>
+          <div class="tbls"><span>project</span><span>application</span><span>code_repo</span><span>service_connection</span><span>user</span><span>role</span></div>
+        </div>
+        <div class="mcard">
+          <div class="h"><em style="background:#2f6bff"></em>定义侧</div>
+          <div class="tbls"><span>template</span><span>template_version</span><span>pipeline</span><span class="new">stage(+executor_type)</span><span>job</span><span>step</span><span>plugin</span><span>plugin_version</span></div>
+        </div>
+        <div class="mcard">
+          <div class="h"><em style="background:#e8830c"></em>CI 集成</div>
+          <div class="tbls"><span>ci_server</span><span>ci_job</span><span>pipeline_run</span><span>stage_run</span><span>job_run</span><span>step_run</span></div>
+        </div>
+        <div class="mcard">
+          <div class="h"><em style="background:#7a4dff"></em>CD 执行</div>
+          <div class="tbls"><span class="new">release</span><span class="new">release_stage</span><span>environment</span><span>deployment</span><span>deploy_target</span><span>deploy_strategy</span></div>
+        </div>
+        <div class="mcard">
+          <div class="h"><em style="background:#0f9f8f"></em>制品</div>
+          <div class="tbls"><span>artifact</span><span>run_artifact</span></div>
+        </div>
+        <div class="mcard">
+          <div class="h"><em style="background:#d24a8c"></em>横切</div>
+          <div class="tbls"><span>notify_channel</span><span>approval</span><span>variable_group</span><span>variable</span><span>quality_gate</span><span>audit_log</span></div>
+        </div>
+      </div>
+
+      <table style="margin-top:16px">
+        <thead><tr><th><span>表</span></th><th><span>关键字段</span></th><th><span>说明</span></th></tr></thead>
+        <tbody>
+          <tr><td><span>stage</span></td><td><span>pipeline_id, seq, name, policy(mandatory/custom), <b>executor_type(jenkins/platform)</b>, allow_skip, condition</span></td><td><span>一条流水线里混排两段执行体，UI 不分家</span></td></tr>
+          <tr><td><span>application</span></td><td><span>project_id, key, name, repo_id, default_branch, build_template_id, artifact_name, owner_id</span></td><td><span>部署单元；手动触发入口；一应用对应一个 Jenkins CI Job</span></td></tr>
+          <tr><td><span>ci_job</span></td><td><span>application_id, full_name, folder, params_schema, last_build_no</span></td><td><span>只映射 CI Job；部署 Job 不再存在</span></td></tr>
+          <tr><td><span>release</span></td><td><span>application_id, artifact_id, artifact_digest, run_id, status, started_at</span></td><td><span>一次发布 = 一个制品在一串环境上的推进过程</span></td></tr>
+          <tr><td><span>release_stage</span></td><td><span>release_id, environment_id, seq, status, approval_id, deployment_id</span></td><td><span>发布阶段与环境一一对应，可单独重试</span></td></tr>
+          <tr><td><span>deployment</span></td><td><span>release_stage_id, target_id, strategy, status, rollback_of_id, metrics_snapshot</span></td><td><span>平台持有部署终态；回滚是新 deployment 指向旧 artifact</span></td></tr>
+          <tr><td><span>approval</span></td><td><span>release_stage_id, policy(all/any), approvers, channel, external_msg_id, status, expires_at</span></td><td><span>状态机在平台；IM 卡片只是渲染与回调入口</span></td></tr>
+          <tr><td><span>notify_channel</span></td><td><span>kind(wecom/dingtalk), app_id, secret, callback_token</span></td><td><span>双通道并存，按项目或环境选择</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ============ 06 ============ -->
+  <section>
+    <div class="sec-head">
+      <span class="sec-no">06</span>
+      <h2>已确认的 9 项</h2>
+      <span class="sec-note">可作为后续开发的契约</span>
+    </div>
+
+    <div class="panel">
+      <div class="dec"><div class="i">1</div><div><span class="c">代码源支持 GitHub / Gitee / GitLab 三源</span><span class="r">统一 adapter + 各自凭证与 webhook 密钥。</span></div></div>
+      <div class="dec"><div class="i">2</div><div><span class="c">部署支持 SSH / Docker / K8s 三种方式</span><span class="r">三个部署插件，共用执行器与审计。</span></div></div>
+      <div class="dec"><div class="i">3</div><div><span class="c">审批同时接企微与钉钉</span><span class="r">平台持有状态机，通道只是渲染与回调；签名校验 + 幂等必做。</span></div></div>
+      <div class="dec"><div class="i">4</div><div><span class="c">不做多租户，按项目隔离</span><span class="r">去掉 tenant 层；数据、权限、制品按 project 分。</span></div></div>
+      <div class="dec"><div class="i">5</div><div><span class="c">Jenkins 做 CI，到制品为止</span><span class="r">一应用一 Job，不承接部署，不做长等待。</span></div></div>
+      <div class="dec"><div class="i">6</div><div><span class="c">平台做 CD，从制品开始</span><span class="r">发布编排、环境、审批、灰度、回滚全部在平台。</span></div></div>
+      <div class="dec"><div class="i">7</div><div><span class="c">一条流水线定义，stage 标注执行体</span><span class="r">executor_type 决定谁执行；界面与审计不分家。</span></div></div>
+      <div class="dec"><div class="i">8</div><div><span class="c">手动触发：按应用填参发起</span><span class="r">与自动触发汇入同一 pipeline_run。</span></div></div>
+      <div class="dec"><div class="i">9</div><div><span class="c">AI 首期做失败归因</span><span class="r">从 Jenkins 日志抽根因与建议；一个 AiGateway 薄封装，暂不引框架。</span></div></div>
+    </div>
+
+    <div style="margin-top:22px">
+      <div class="sec-head" style="margin-bottom:12px"><span class="sec-no" style="color:#e8830c">07</span><h2 style="font-size:16px">还剩三个待定</h2></div>
+      <div class="qs">
+        <div class="q">项目级资源配额要不要保留？<span class="rec">建议保留并发数与 Agent 占用上限，否则一个项目的死循环构建会挤垮所有人。</span></div>
+        <div class="q">staging 到 prod 之间是否需要强制冒烟通过？<span class="rec">建议强制。冒烟失败直接拦住，比在生产灰度里发现问题便宜一个数量级。</span></div>
+        <div class="q">生产回滚是自动还是人工点？<span class="rec">建议指标自动触发、人工确认执行：错误率 &gt;1% 或 P99 &gt; 基线 200% 时自动发起，由值班人一键确认。</span></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>企业级 CI/CD 平台 · 架构 v0.4</span>
+    <span>下一步：确认三个待定 → 出 DDL 与发布 API 契约</span>
+  </footer>
+
+</div>
+</body>
+</html>

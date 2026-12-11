@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.th.system.biz.mapper.RegionMapper">
+    <resultMap id="BaseResultMap" type="com.th.system.api.entity.Region">
+        <id column="id" jdbcType="BIGINT" property="id"/>
+        <result column="parent_id" jdbcType="BIGINT" property="parentId"/>
+        <result column="code" jdbcType="VARCHAR" property="code"/>
+        <result column="name" jdbcType="VARCHAR" property="name"/>
+        <result column="status" jdbcType="TINYINT" property="status"/>
+        <result column="sort" jdbcType="INTEGER" property="sort"/>
+        <result column="create_user" jdbcType="BIGINT" property="createUser"/>
+        <result column="create_time" jdbcType="TIMESTAMP" property="createTime"/>
+        <result column="update_user" jdbcType="BIGINT" property="updateUser"/>
+        <result column="update_time" jdbcType="TIMESTAMP" property="updateTime"/>
+        <result column="is_deleted" jdbcType="TINYINT" property="isDeleted"/>
+    </resultMap>
+    <sql id="Base_Column_List">
+        id, parent_id, code, name, sort, status, create_user, create_time,
+        update_user, update_time, is_deleted
+    </sql>
+
+    <select id="selectLazyList" resultType="com.th.system.api.vo.tree.RegionTree">
+        SELECT r.id,
+               r.parent_id    AS parentId,
+               r.code,
+               r.name,
+               r.sort,
+               r.status,
+               CASE
+                   WHEN EXISTS(SELECT 1 FROM sys_region c WHERE c.parent_id = r.id AND c.is_deleted = 0) THEN 0
+                   ELSE 1 END AS isLeaf,
+               r.create_time  AS createTime
+        FROM sys_region r
+        <where>
+            r.is_deleted = 0
+            <if test="query.parentId != null">
+                AND r.parent_id = #{query.parentId}
+            </if>
+            <if test="query.name != null and query.name != ''">
+                AND r.name LIKE CONCAT('%', #{query.name}, '%')
+            </if>
+            <if test="query.keyword != null and query.keyword != ''">
+                AND (r.name LIKE CONCAT('%', #{query.keyword}, '%') OR r.code LIKE CONCAT('%', #{query.keyword}, '%'))
+            </if>
+            <if test="query.status != null">
+                AND r.status = #{query.status}
+            </if>
+        </where>
+        ORDER BY r.code ASC
+    </select>
+</mapper>

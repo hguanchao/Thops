@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://127.0.0.1:5432/thops?currentSchema=public&stringtype=unspecified&reWriteBatchedInserts=true
+    username: postgres
+    password: 123456
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: 123456
+      # 连接与读取超时，避免 Redis 异常时请求长时间挂起
+      connect-timeout: 3s
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 3s

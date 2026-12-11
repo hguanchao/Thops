@@ -1,0 +1,63 @@
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: jdbc:postgresql://127.0.0.1:5432/thops?currentSchema=public&stringtype=unspecified&reWriteBatchedInserts=true
+    username: postgres
+    password: 123456
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: 123456
+      connect-timeout: 3s
+      timeout: 3s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 2
+          max-wait: 3s
+  ai:
+    openai:
+      # OpenAI 兼容端点：可指向 DeepSeek / 通义 / 豆包；未配置密钥时 AI 归因降级为 SKIPPED
+      api-key: ${THOPS_AI_KEY:sk-thops-disabled}
+      base-url: ${THOPS_AI_BASE_URL:https://api.deepseek.com}
+      chat:
+        options:
+          model: ${THOPS_AI_MODEL:deepseek-chat}
+          temperature: 0.2
+
+thops:
+  security:
+    exclude-path:
+      # 回调类接口免登录，但必须验签
+      - /api/webhook/**
+      - /api/callback/**
+      - /api/approval/**
+  devops:
+    # 回调基址：Jenkins / IM 卡片按钮通过网关访问
+    gateway-base-url: ${THOPS_GATEWAY_BASE_URL:http://127.0.0.1:9100}
+    callback-secret: ${THOPS_CALLBACK_SECRET:thops-callback-secret}
+    # 运行与日志保留天数
+    run-retain-days: 90
+    artifact:
+      keep: 30
+    gate:
+      # 门禁工具不可用策略：fail-closed 判失败；非生产可配 fail-open
+      unavailable-policy: fail-closed
+    jenkins:
+      url: ${THOPS_JENKINS_URL:http://127.0.0.1:8080}
+      username: ${THOPS_JENKINS_USER:admin}
+      token: ${THOPS_JENKINS_TOKEN:}
+      job-template: thopsPipeline
+      timeout-seconds: 30
+    git:
+      timeout-seconds: 10
+    notify:
+      # 通知重试间隔（秒），按次数依次退避
+      retry-backoff: 60,300,900
+    ai:
+      timeout-seconds: 30
+      retry-times: 2
+      failure-rate-threshold: 50
+      wait-duration-seconds: 30

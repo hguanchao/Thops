@@ -1,0 +1,28 @@
+server:
+  port: 9101
+
+spring:
+  application:
+    name: thops-auth
+  profiles:
+    active: dev
+  cloud:
+    nacos:
+      config:
+        server-addr: ${THOPS_NACOS_ADDR:127.0.0.1:8848}
+        namespace: ${THOPS_NACOS_NAMESPACE:${spring.profiles.active}}
+        username: ${THOPS_NACOS_USERNAME:nacos}
+        password: ${THOPS_NACOS_PASSWORD:123456}
+      discovery:
+        server-addr: ${THOPS_NACOS_ADDR:127.0.0.1:8848}
+        namespace: ${THOPS_NACOS_NAMESPACE:${spring.profiles.active}}
+        username: ${THOPS_NACOS_USERNAME:nacos}
+        password: ${THOPS_NACOS_PASSWORD:123456}
+  config:
+    import:
+      - nacos:application.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+      - nacos:thops-auth.yaml?group=DEFAULT_GROUP&refreshEnabled=true
+
+logging:
+  file:
+    name: ${THOPS_LOG_DIR:./logs}/${spring.application.name}.log

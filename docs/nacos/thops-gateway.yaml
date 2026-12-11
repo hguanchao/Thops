@@ -1,0 +1,35 @@
+spring:
+  cloud:
+    loadbalancer:
+      nacos:
+        enabled: true
+      cache:
+        enabled: false
+    gateway:
+      server:
+        webflux:
+          # 开启网关拉取 nacos 的服务：路径前缀即服务名，StripPrefix=1 后转发到对应服务
+          discovery:
+            locator:
+              enabled: true
+              lower-case-service-id: true
+          # 全局过滤API请求路径
+          default-filters:
+            - StripPrefix=1
+          # 跨域配置
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              '[/**]':
+                allow-credentials: true
+                allowed-origin-patterns: "*"
+                allowed-headers: "*"
+                allowed-methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - HEAD
+                  - OPTIONS
+                max-age: 18000

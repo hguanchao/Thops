@@ -1,0 +1,105 @@
+# ============================================
+# 一、AI Agent / 编辑器工具目录
+# ============================================
+.codex/
+.zcode/
+.claude/
+.workbuddy/
+.cursor/
+.aider*
+
+# ============================================
+# 二、IDE 与本地工程配置
+# ============================================
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+*.launch
+
+# ============================================
+# 三、本地环境配置（禁止入库）
+# 说明：本地覆盖配置一律走 *-local 命名，避免误提交
+# ============================================
+application-local.yml
+application-local.yaml
+application-local.properties
+application-*-local.yml
+application-*-local.yaml
+bootstrap-local.yml
+bootstrap-local.yaml
+.env
+.env.*
+!.env.example
+# 前端各环境配置只含接口前缀等非敏感项，需要入库
+!.env.development
+!.env.production
+*.local
+
+# ============================================
+# 四、日志与运行时产物
+# ============================================
+logs/
+*.log
+*.pid
+*.hprof
+hs_err_pid*
+replay_pid*
+
+# ============================================
+# 五、后端：Maven 构建产物
+# ============================================
+target/
+**/target/
+*.class
+dependency-reduced-pom.xml
+.flattened-pom.xml
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+
+# ============================================
+# 六、前端：依赖、构建产物与缓存
+# ============================================
+node_modules/
+dist/
+dist-ssr/
+build/
+.vite/
+.turbo/
+.next/
+.nuxt/
+coverage/
+.nyc_output/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+screenshots/
+
+# ============================================
+# 七、临时文件与合并残留
+# ============================================
+.cache/
+.tmp/
+tmp/
+temp/
+*.tmp
+*.swp
+*.swo
+*~
+*.orig
+*.rej
+
+# ============================================
+# 八、系统文件
+# ============================================
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,79 @@
+import axios, { AxiosError, type AxiosRequestConfig } from "axios";
+import { message } from "antd";
+import type { ApiResponse } from "@/types/common";
+import { authStorage, tokenStorage } from "@/utils/storage";
+
+export class ApiError extends Error {
+  readonly code?: number;
+  readonly status?: number;
+
+  constructor(text: string, code?: number, status?: number) {
+    super(text);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const SUCCESS = 200;
+
+const client = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE ?? "",
+  timeout: 15000,
+});
+
+client.interceptors.request.use((config) => {
+  const token = tokenStorage.get();
+  if (token) {
+    // 令牌头名称与认证服务返回的 tokenHeader 一致
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+let redirecting = false;
+
+client.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError<ApiResponse<unknown>>) => {
+    if (error.response?.status === 401) {
+      tokenStorage.clear();
+      authStorage.clear();
+      if (!redirecting && !location.pathname.startsWith("/login")) {
+        redirecting = true;
+        location.replace(`/login?redirect=${encodeURIComponent(location.pathname)}`);
+      }
+      return Promise.reject(new ApiError("登录已过期，请重新登录", 401, 401));
+    }
+    const text = error.response?.data?.msg ?? error.message ?? "请求失败";
+    return Promise.reject(new ApiError(text, error.response?.data?.code, error.response?.status));
+  },
+);
+
+function unwrap<T>(payload: ApiResponse<T>): T {
+  if (payload.code !== SUCCESS) {
+    throw new ApiError(payload.msg, payload.code);
+  }
+  return payload.data;
+}
+
+export async function get<T>(url: string, params?: Record<string, unknown>, config?: AxiosRequestConfig): Promise<T> {
+  const response = await client.get<ApiResponse<T>>(url, { params, ...config });
+  return unwrap(response.data);
+}
+
+export async function post<T>(
+  url: string,
+  data?: unknown,
+  params?: Record<string, unknown>,
+  config?: AxiosRequestConfig,
+): Promise<T> {
+  const response = await client.post<ApiResponse<T>>(url, data ?? {}, { params, ...config });
+  return unwrap(response.data);
+}
+
+/** 统一兜底提示：业务代码只处理成功分支 */
+export function notifyError(error: unknown): void {
+  const text = error instanceof Error ? error.message : "请求失败";
+  message.error(text);
+}
