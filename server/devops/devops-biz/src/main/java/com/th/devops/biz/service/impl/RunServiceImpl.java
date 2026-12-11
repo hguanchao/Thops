@@ -68,6 +68,8 @@ import com.th.devops.biz.util.CallbackTimeUtil;
 import com.th.devops.biz.util.LogUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.api.RLock;
+import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
@@ -79,6 +81,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -105,6 +108,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
     private final IEnvVariableService envVariableService;
     private final VariableResolver variableResolver;
     private final QuotaManager quotaManager;
+    private final RedissonClient redissonClient;
     private final RunOrchestrator orchestrator;
 
     @Override
@@ -140,26 +144,58 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         if (AppStatusEnum.DISABLED.getCode().equals(app.getStatus())) {
             return null;
         }
-        PipelineDefinition definition = pipelineService.getDefinition(pipeline.getId(), null).definition();
-        Long deployEnvId = firstPlatformEnvId(definition);
-        for (Long stageEnvId : platformEnvIds(definition)) {
-            if (appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery()
-                    .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, stageEnvId)) == 0) {
-                log.warn("Webhook run skipped, app env not bound, appId={}, envId={}", app.getId(), stageEnvId);
-                return null;
-            }
-        }
-        Long exists = count(Wrappers.<Run>lambdaQuery()
-                .eq(Run::getPipelineId, pipeline.getId())
-                .eq(Run::getCommitSha, event.getCommitSha())
-                .in(Run::getTriggerType, 1, 2, 4)) > 0
-                ? -1L : null;
-        if (exists != null) {
+        String lockKey = "thops:webhook:dedupe:" + pipeline.getId() + ":" + StrUtil.toStr(event.getCommitSha());
+        RLock lock = redissonClient.getLock(lockKey);
+        boolean locked;
+        try {
+            locked = lock.tryLock(1, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return null;
         }
-        return createRun(app, pipeline, event.getTriggerType(), null, event.getAuthor(),
-                event.getTag() != null ? event.getTag() : event.getBranch(), deployEnvId,
-                event.getCommitSha(), event.getCommitMessage(), event.getDeliveryId(), null);
+        if (!locked) {
+            return null;
+        }
+        try {
+            PipelineDefinition definition = pipelineService.getDefinition(pipeline.getId(), null).definition();
+            Long deployEnvId = firstPlatformEnvId(definition);
+            for (Long stageEnvId : platformEnvIds(definition)) {
+                if (appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery()
+                        .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, stageEnvId)) == 0) {
+                    log.warn("Webhook run skipped, app env not bound, appId={}, envId={}", app.getId(), stageEnvId);
+                    return null;
+                }
+            }
+            Long exists = count(Wrappers.<Run>lambdaQuery()
+                    .eq(Run::getPipelineId, pipeline.getId())
+                    .eq(Run::getCommitSha, event.getCommitSha())
+                    .in(Run::getTriggerType, 1, 2, 4)) > 0
+                    ? -1L : null;
+            if (exists != null) {
+                return null;
+            }
+            return createRun(app, pipeline, event.getTriggerType(), null, event.getAuthor(),
+                    event.getTag() != null ? event.getTag() : event.getBranch(), deployEnvId,
+                    event.getCommitSha(), event.getCommitMessage(), event.getDeliveryId(), null);
+        } finally {
+            releaseAfterCommit(lock);
+        }
+    }
+
+    private void releaseAfterCommit(RLock lock) {
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCompletion(int status) {
+                            if (lock.isHeldByCurrentThread()) {
+                                lock.unlock();
+                            }
+                        }
+                    });
+        } else if (lock.isHeldByCurrentThread()) {
+            lock.unlock();
+        }
     }
 
     private Long createRun(App app, Pipeline pipeline, Integer triggerType, Long triggerUser,
