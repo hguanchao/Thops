@@ -113,7 +113,9 @@ public class EnvVariableServiceImpl extends ServiceImpl<EnvVariableMapper, EnvVa
 
     @Override
     public List<EnvVariable> listForRun(Long envId) {
-        return list(Wrappers.<EnvVariable>lambdaQuery().eq(EnvVariable::getEnvId, envId));
+        // 按组编码排序，保证同名变量覆盖顺序确定（靠后的组覆盖靠前的组）
+        return list(Wrappers.<EnvVariable>lambdaQuery().eq(EnvVariable::getEnvId, envId)
+                .orderByAsc(EnvVariable::getGroupCode).orderByAsc(EnvVariable::getKey));
     }
 
     @Override
