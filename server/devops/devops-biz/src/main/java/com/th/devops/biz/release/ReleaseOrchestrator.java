@@ -168,7 +168,7 @@ public class ReleaseOrchestrator {
             StepExecutor executor = executorRegistry.get(pluginOf(target.getType()));
             StepResult result = executor.execute(context);
             finishStage(stage, result.isSuccess() ? StageStatusEnum.SUCCESS : StageStatusEnum.FAILED,
-                    result.getMessage(), result.getLog());
+                    result.getMessage(), result.getLog(), sensitiveValues(params));
             return result;
         } catch (Exception e) {
             StepResult result = StepResult.fail(1, e.getMessage(), null);
@@ -220,10 +220,15 @@ public class ReleaseOrchestrator {
     }
 
     private void finishStage(ReleaseStage stage, StageStatusEnum status, String error, String log) {
+        finishStage(stage, status, error, log, java.util.List.of());
+    }
+
+    private void finishStage(ReleaseStage stage, StageStatusEnum status, String error, String log,
+                             java.util.List<String> secrets) {
         Date now = new Date();
         stage.setStatus(status.getCode());
         stage.setErrorMsg(error);
-        stage.setLogSegment(LogUtil.truncate(log, DevopsConst.LOG_SEGMENT_MAX_BYTES));
+        stage.setLogSegment(LogUtil.truncate(LogUtil.redact(log, secrets), DevopsConst.LOG_SEGMENT_MAX_BYTES));
         stage.setFinishedAt(now);
         stage.setDuration(duration(stage.getStartedAt(), now));
         releaseStageMapper.updateById(stage);
@@ -241,6 +246,16 @@ public class ReleaseOrchestrator {
         context.put("conclusion", artifact == null ? null : "制品 " + artifact.getTag());
         context.put("url", properties.getGatewayBaseUrl() + "/releases/" + release.getId());
         notifyService.dispatch(event, context);
+    }
+
+    private java.util.List<String> sensitiveValues(Map<String, Object> params) {
+        java.util.List<String> values = new java.util.ArrayList<>();
+        params.forEach((key, value) -> {
+            if (com.th.devops.biz.util.MaskUtil.isSensitiveKey(key) && value != null) {
+                values.add(String.valueOf(value));
+            }
+        });
+        return values;
     }
 
     private String pluginOf(Integer targetType) {

@@ -321,6 +321,7 @@ public class RunOrchestrator {
             deployParams = parseMap(appEnv.getDeployParams());
         }
         Map<String, String> vars = variables(run);
+        List<String> secrets = secretValues(run);
         List<RunTask> tasks = runTaskMapper.selectList(Wrappers.<RunTask>lambdaQuery()
                 .eq(RunTask::getStageId, stage.getId()).orderByAsc(RunTask::getId));
         boolean anyFailed = false;
@@ -354,7 +355,8 @@ public class RunOrchestrator {
             task.setExitCode(result.getExitCode());
             task.setFinishedAt(finish);
             task.setDuration(duration(start, finish));
-            task.setLogSegment(LogUtil.truncate(result.getLog(), DevopsConst.LOG_SEGMENT_MAX_BYTES));
+            task.setLogSegment(LogUtil.truncate(LogUtil.redact(result.getLog(), secrets),
+                    DevopsConst.LOG_SEGMENT_MAX_BYTES));
             runTaskMapper.updateById(task);
             if (!result.isSuccess()) {
                 anyFailed = true;
@@ -470,6 +472,16 @@ public class RunOrchestrator {
             tasks.add(item);
         }
         return JsonUtil.toJson(tasks);
+    }
+
+    private List<String> secretValues(Run run) {
+        PipelineDefinition definition = parseDefinition(run.getDefinition());
+        try {
+            return variableResolver.secretValues(definition.getVariables(),
+                    run.getEnvId() == null ? List.of() : envVariableService.listForRun(run.getEnvId()));
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     private Map<String, String> variables(Run run) {

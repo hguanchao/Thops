@@ -135,6 +135,7 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
                     if (!kubeconfig.contains("clusters:") || !kubeconfig.contains("server:")) {
                         throw new ServiceException("kubeconfig 内容不完整");
                     }
+                    probeKubectl(kubeconfig);
                 }
             }
             vo.setPassed(true);
@@ -184,6 +185,22 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
 
     private String str(Object value) {
         return value == null ? null : String.valueOf(value);
+    }
+
+    private void probeKubectl(String kubeconfig) throws Exception {
+        java.nio.file.Path file = java.nio.file.Files.createTempFile("thops-kubeconfig-", ".yaml");
+        try {
+            java.nio.file.Files.writeString(file, kubeconfig, java.nio.charset.StandardCharsets.UTF_8);
+            com.th.devops.biz.util.ProcessUtil.Result result = com.th.devops.biz.util.ProcessUtil.run(
+                    List.of("kubectl", "--kubeconfig", file.toString(), "cluster-info"), null, 10);
+            if (!result.success()) {
+                throw new ServiceException("kubectl 连接失败：" + result.output());
+            }
+        } catch (java.io.IOException e) {
+            throw new ServiceException("kubectl 不可用：" + e.getMessage());
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+        }
     }
 
     private void probeTcp(String host, int port) throws Exception {
