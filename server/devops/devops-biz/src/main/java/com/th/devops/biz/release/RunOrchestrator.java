@@ -275,6 +275,12 @@ public class RunOrchestrator {
         if (buildNo <= 0) {
             throw new IllegalStateException("Jenkins 未返回构建号");
         }
+        Run latest = runMapper.selectById(run.getId());
+        if (latest != null && RunStatusEnum.CANCELED.getCode().equals(latest.getStatus())) {
+            // 取消发生在触发请求期间：拿到构建号后立即中止，避免 Jenkins 继续执行
+            jenkinsClient.abort(jenkinsClient.jobName(app.getCode(), pipeline.getCode()), buildNo);
+            return;
+        }
         stage.setBuildNo(buildNo);
         runStageMapper.updateById(stage);
         Date now = new Date();
