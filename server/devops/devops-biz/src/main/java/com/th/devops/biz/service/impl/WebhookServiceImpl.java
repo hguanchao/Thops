@@ -94,9 +94,14 @@ public class WebhookServiceImpl implements IWebhookService {
             if (!triggerRuleMatcher.matches(pipeline.getTriggerConfig(), event)) {
                 continue;
             }
-            Long runId = runService.startByWebhook(app, pipeline, event);
-            if (runId != null) {
-                triggered++;
+            try {
+                Long runId = runService.startByWebhook(app, pipeline, event);
+                if (runId != null) {
+                    triggered++;
+                }
+            } catch (org.springframework.dao.DataIntegrityViolationException e) {
+                // 并发投递同一 commit 时由 dev_run 唯一索引兜底，视为重复事件
+                log.debug("Duplicate run detected by unique index, pipeline={}", pipeline.getId());
             }
         }
         return triggered;

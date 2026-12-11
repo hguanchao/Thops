@@ -436,9 +436,14 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
                         DevopsConst.LOG_SEGMENT_MAX_BYTES));
                 task.setFinishedAt(new Date());
                 task.setDuration(duration(task.getStartedAt(), task.getFinishedAt()));
-            } else if (!tailAssigned && StrUtil.isNotBlank(tail)) {
-                task.setLogSegment(tail);
-                tailAssigned = true;
+            } else {
+                // 回调未带任务明细时，用阶段结果收敛任务，避免任务永久停在运行中
+                task.setStatus(status);
+                task.setExitCode(body.getExitCode());
+                if (!tailAssigned && StrUtil.isNotBlank(tail)) {
+                    task.setLogSegment(tail);
+                    tailAssigned = true;
+                }
             }
             runTaskMapper.updateById(task);
         }
