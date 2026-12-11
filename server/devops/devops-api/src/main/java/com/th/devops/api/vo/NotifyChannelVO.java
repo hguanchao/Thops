@@ -22,11 +22,26 @@ public class NotifyChannelVO {
     @Schema(description = "类型")
     private Integer type;
 
+    @Schema(description = "发送方式 1=群机器人 2=应用消息/工作通知")
+    private Integer sendMode;
+
     @Schema(description = "webhook掩码")
     private String webhookMask;
 
     @Schema(description = "是否已配置签名密钥")
     private Boolean secretConfigured;
+
+    @Schema(description = "是否已配置应用消息参数")
+    private Boolean configConfigured;
+
+    @Schema(description = "接收人")
+    private String targetUser;
+
+    @Schema(description = "环境id")
+    private Long envId;
+
+    @Schema(description = "环境名称")
+    private String envName;
 
     @Schema(description = "订阅事件")
     private List<Integer> events;

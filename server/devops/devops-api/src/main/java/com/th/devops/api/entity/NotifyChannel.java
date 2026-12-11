@@ -26,6 +26,11 @@ public class NotifyChannel extends BaseEntity {
     private Integer type;
 
     /**
+     * 发送方式 1=群机器人 2=应用消息/工作通知
+     */
+    private Integer sendMode;
+
+    /**
      * webhook AES-GCM 密文
      */
     private String webhookCipher;
@@ -34,6 +39,21 @@ public class NotifyChannel extends BaseEntity {
      * 签名密钥 AES-GCM 密文
      */
     private String secretCipher;
+
+    /**
+     * 应用消息/工作通知配置 AES-GCM 密文 JSON
+     */
+    private String configCipher;
+
+    /**
+     * 接收人
+     */
+    private String targetUser;
+
+    /**
+     * 环境id，空表示全局
+     */
+    private Long envId;
 
     /**
      * 订阅事件编码，逗号分隔，空表示全部

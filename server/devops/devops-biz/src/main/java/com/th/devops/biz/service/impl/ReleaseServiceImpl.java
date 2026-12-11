@@ -191,6 +191,19 @@ public class ReleaseServiceImpl implements IReleaseService {
         if (artifact == null || !app.getId().equals(artifact.getAppId())) {
             throw new ServiceException("运行制品不存在或不属于该应用");
         }
+        boolean admitted = approvalMapper.selectCount(Wrappers.<Approval>lambdaQuery()
+                .eq(Approval::getRunId, run.getId())
+                .eq(Approval::getType, ApprovalTypeEnum.RUN.getCode())
+                .eq(Approval::getStatus, ApprovalStatusEnum.APPROVED.getCode())) > 0;
+        if (!admitted) {
+            if (!Integer.valueOf(1).equals(artifact.getPromoted())) {
+                throw new ServiceException(DevopsError.ARTIFACT_NOT_PROMOTED,
+                        "流水线未经过准入审批时，生产发布只能选择已晋级制品");
+            }
+            if (!gateService.hasPassedStagingGate(app.getId(), artifact.getId())) {
+                throw new ServiceException("staging 环境尚无通过的门禁记录");
+            }
+        }
         Env env = envMapper.selectById(envId);
         if (env == null) {
             throw new ServiceException("发布环境不存在");
@@ -217,6 +230,10 @@ public class ReleaseServiceImpl implements IReleaseService {
         release.setDeployParams(appEnv.getDeployParams());
         releaseMapper.insert(release);
         createStages(release, env);
+        if (gateService.evaluateRelease(release, env).stream()
+                .anyMatch(item -> item.getPassed() != null && item.getPassed() == 0)) {
+            throw new ServiceException("发布门禁指标未达标");
+        }
         boolean requireApproval = env.getRequireApproval() != null && env.getRequireApproval() == 1;
         if (requireApproval) {
             release.setStatus(ReleaseStatusEnum.PENDING_APPROVAL.getCode());

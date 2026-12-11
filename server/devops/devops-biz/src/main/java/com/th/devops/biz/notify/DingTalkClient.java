@@ -52,6 +52,77 @@ public class DingTalkClient {
         send(webhook, secret, body);
     }
 
+    /**
+     * 工作通知发送 markdown
+     *
+     * @param config     appKey/appSecret/agentId
+     * @param targetUser 接收人，逗号分隔
+     * @param title      标题
+     * @param text       内容
+     */
+    public void sendWorkNoticeMarkdown(Map<String, String> config, String targetUser, String title, String text) {
+        Map<String, Object> msg = Map.of("msgtype", "markdown",
+                "markdown", Map.of("title", title, "text", text));
+        sendWorkNotice(config, targetUser, msg);
+    }
+
+    /**
+     * 工作通知发送 ActionCard
+     *
+     * @param config     appKey/appSecret/agentId
+     * @param targetUser 接收人，逗号分隔
+     * @param title      标题
+     * @param text       内容
+     * @param buttons    按钮
+     */
+    public void sendWorkNoticeActionCard(Map<String, String> config, String targetUser, String title, String text,
+                                         List<Map<String, String>> buttons) {
+        List<Map<String, String>> actionButtons = buttons.stream()
+                .map(item -> Map.of("title", item.getOrDefault("title", ""),
+                        "action_url", item.getOrDefault("actionURL", "")))
+                .toList();
+        Map<String, Object> msg = Map.of("msgtype", "action_card",
+                "action_card", Map.of("title", title, "text", text,
+                        "btn_json_list", actionButtons, "btn_orientation", "0"));
+        sendWorkNotice(config, targetUser, msg);
+    }
+
+    private void sendWorkNotice(Map<String, String> config, String targetUser, Map<String, Object> msg) {
+        if (StrUtil.isBlank(config.get("agentId"))) {
+            throw new IllegalStateException("钉钉工作通知缺少 agentId");
+        }
+        String token = accessToken(config.get("appKey"), config.get("appSecret"));
+        String url = "https://oapi.dingtalk.com/topapi/message/corpconversation/asyncsend_v2?access_token="
+                + urlEncode(token);
+        Map<String, Object> body = Map.of(
+                "agent_id", Integer.valueOf(config.get("agentId")),
+                "userid_list", targetUser,
+                "msg", msg);
+        String response = client.post().uri(url).contentType(MediaType.APPLICATION_JSON)
+                .body(body).retrieve().body(String.class);
+        check(response);
+    }
+
+    private String accessToken(String appKey, String appSecret) {
+        if (StrUtil.isBlank(appKey) || StrUtil.isBlank(appSecret)) {
+            throw new IllegalStateException("钉钉工作通知缺少 appKey 或 appSecret");
+        }
+        String url = "https://oapi.dingtalk.com/gettoken?appkey=" + urlEncode(appKey)
+                + "&appsecret=" + urlEncode(appSecret);
+        String response = client.get().uri(url).retrieve().body(String.class);
+        check(response);
+        JsonNode node = JsonUtil.readTree(response);
+        String token = node.path("access_token").isString() ? node.path("access_token").stringValue() : null;
+        if (StrUtil.isBlank(token)) {
+            throw new IllegalStateException("钉钉 access_token 获取失败");
+        }
+        return token;
+    }
+
+    private String urlEncode(String value) {
+        return java.net.URLEncoder.encode(value == null ? "" : value, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     private void send(String webhook, String secret, Map<String, Object> body) {
         String url = signedUrl(webhook, secret);
         String response = client.post().uri(url).contentType(MediaType.APPLICATION_JSON)

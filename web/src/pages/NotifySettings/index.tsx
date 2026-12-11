@@ -3,6 +3,7 @@ import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs
 import { Pencil, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
   deleteNotifyChannels,
+  listEnvs,
   listNotifyChannels,
   pageNotifyRecords,
   resendNotify,
@@ -10,14 +11,18 @@ import {
 } from "@/api/devops";
 import { notifyError } from "@/api/request";
 import StatusTag from "@/components/StatusTag";
-import { NOTIFY_EVENT, NOTIFY_STATUS, NOTIFY_TYPE } from "@/constants/devops";
+import { ENV_TYPE, NOTIFY_EVENT, NOTIFY_STATUS, NOTIFY_TYPE } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
-import type { NotifyChannelVO, NotifyRecordVO } from "@/types/devops";
+import type { EnvVO, NotifyChannelVO, NotifyRecordVO } from "@/types/devops";
 
 export default function NotifySettingsPage() {
   const { message } = App.useApp();
   const { can } = usePermission();
   const [channels, setChannels] = useState<NotifyChannelVO[]>([]);
+  const [envs, setEnvs] = useState<EnvVO[]>([]);
+  const [form] = Form.useForm();
+  const sendMode = Form.useWatch("sendMode", form) ?? 1;
+  const channelType = Form.useWatch("type", form) ?? 1;
   const [records, setRecords] = useState<NotifyRecordVO[]>([]);
   const [total, setTotal] = useState(0);
   const [current, setCurrent] = useState(1);
@@ -28,7 +33,6 @@ export default function NotifySettingsPage() {
   const [channelId, setChannelId] = useState<string>();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<NotifyChannelVO>();
-  const [form] = Form.useForm();
 
   const loadChannels = async () => {
     try {
@@ -53,6 +57,7 @@ export default function NotifySettingsPage() {
 
   useEffect(() => {
     void loadChannels();
+    void listEnvs().then(setEnvs).catch(() => setEnvs([]));
   }, []);
 
   useEffect(() => {
@@ -66,8 +71,15 @@ export default function NotifySettingsPage() {
     form.resetFields();
     form.setFieldsValue(
       channel
-        ? { ...channel, webhook: undefined, secret: undefined, enabled: channel.enabled === 1 }
-        : { type: 1, enabled: true, events: [] },
+        ? {
+            ...channel,
+            sendMode: channel.sendMode ?? 1,
+            webhook: undefined,
+            secret: undefined,
+            config: undefined,
+            enabled: channel.enabled === 1,
+          }
+        : { type: 1, sendMode: 1, enabled: true, events: [] },
     );
     setOpen(true);
   };
@@ -79,8 +91,12 @@ export default function NotifySettingsPage() {
         id: editing?.id,
         name: values.name,
         type: values.type,
-        webhook: values.webhook,
-        secret: values.secret,
+        sendMode: values.sendMode,
+        webhook: values.sendMode === 1 ? values.webhook : undefined,
+        secret: values.sendMode === 1 ? values.secret : undefined,
+        config: values.sendMode === 2 ? values.config : undefined,
+        targetUser: values.sendMode === 2 ? values.targetUser : undefined,
+        envId: values.envId,
         events: values.events,
         enabled: values.enabled ? 1 : 0,
         remark: values.remark,
@@ -128,9 +144,16 @@ export default function NotifySettingsPage() {
                   pagination={false}
                   columns={[
                     { title: "名称", dataIndex: "name" },
-                    { title: "类型", width: 100, render: (_, row) => <Tag>{NOTIFY_TYPE[row.type]}</Tag> },
-                    { title: "Webhook", dataIndex: "webhookMask", width: 160 },
-                    { title: "签名密钥", width: 100, render: (_, row) => (row.secretConfigured ? "已配置" : "-") },
+                    { title: "类型", width: 90, render: (_, row) => <Tag>{NOTIFY_TYPE[row.type]}</Tag> },
+                    { title: "发送方式", width: 110, render: (_, row) => (row.sendMode === 2 ? "应用消息" : "群机器人") },
+                    {
+                      title: "目标/Webhook",
+                      width: 180,
+                      ellipsis: true,
+                      render: (_, row) => (row.sendMode === 2 ? row.targetUser ?? "-" : row.webhookMask ?? "-"),
+                    },
+                    { title: "环境", width: 110, render: (_, row) => row.envName ?? "全局" },
+                    { title: "凭据", width: 90, render: (_, row) => (row.secretConfigured || row.configConfigured ? "已配置" : "-") },
                     {
                       title: "订阅事件",
                       render: (_, row) =>
@@ -243,16 +266,68 @@ export default function NotifySettingsPage() {
           <Form.Item name="type" label="类型" rules={[{ required: true }]}>
             <Select options={Object.entries(NOTIFY_TYPE).map(([value, label]) => ({ value: Number(value), label }))} />
           </Form.Item>
-          <Form.Item
-            name="webhook"
-            label="Webhook 地址"
-            rules={editing ? [] : [{ required: true, message: "请输入 webhook" }]}
-            extra={editing ? "留空表示不修改" : undefined}
-          >
-            <Input />
+          <Form.Item name="sendMode" label="发送方式" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: 1, label: "群机器人" },
+                { value: 2, label: "应用消息 / 工作通知" },
+              ]}
+            />
           </Form.Item>
-          <Form.Item name="secret" label="签名密钥" extra="留空表示不修改">
-            <Input.Password />
+          {sendMode === 1 && (
+            <>
+              <Form.Item
+                name="webhook"
+                label="Webhook 地址"
+                rules={editing ? [] : [{ required: true, message: "请输入 webhook" }]}
+                extra={editing ? "留空表示不修改" : undefined}
+              >
+                <Input />
+              </Form.Item>
+              <Form.Item name="secret" label="签名密钥" extra="留空表示不修改">
+                <Input.Password />
+              </Form.Item>
+            </>
+          )}
+          {sendMode === 2 && (
+            <>
+              {channelType === 1 ? (
+                <>
+                  <Form.Item name={["config", "corpId"]} label="企业 ID" rules={[{ required: !editing }]}>
+                    <Input placeholder="corpId" />
+                  </Form.Item>
+                  <Form.Item name={["config", "corpSecret"]} label="应用 Secret" rules={[{ required: !editing }]}>
+                    <Input.Password placeholder="corpSecret" />
+                  </Form.Item>
+                </>
+              ) : (
+                <>
+                  <Form.Item name={["config", "appKey"]} label="AppKey" rules={[{ required: !editing }]}>
+                    <Input placeholder="appKey" />
+                  </Form.Item>
+                  <Form.Item name={["config", "appSecret"]} label="AppSecret" rules={[{ required: !editing }]}>
+                    <Input.Password placeholder="appSecret" />
+                  </Form.Item>
+                </>
+              )}
+              <Form.Item name={["config", "agentId"]} label="AgentId" rules={[{ required: !editing }]}>
+                <Input placeholder="agentId" />
+              </Form.Item>
+              <Form.Item
+                name="targetUser"
+                label="接收人"
+                rules={[{ required: sendMode === 2, message: "请输入接收人" }]}
+                extra={channelType === 1 ? "企微 userid，多个用 | 或逗号分隔" : "钉钉 userid，多个用逗号分隔"}
+              >
+                <Input />
+              </Form.Item>
+            </>
+          )}
+          <Form.Item name="envId" label="环境（留空表示全局）">
+            <Select
+              allowClear
+              options={envs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
+            />
           </Form.Item>
           <Form.Item name="events" label="订阅事件（不选表示全部）">
             <Select

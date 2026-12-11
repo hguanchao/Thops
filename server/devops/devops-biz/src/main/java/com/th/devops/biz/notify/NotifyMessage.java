@@ -16,4 +16,9 @@ public class NotifyMessage {
     private String title;
 
     private String content;
+
+    /**
+     * 关联环境id，空表示全局事件
+     */
+    private Long envId;
 }

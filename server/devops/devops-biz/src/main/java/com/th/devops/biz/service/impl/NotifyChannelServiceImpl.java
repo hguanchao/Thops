@@ -3,6 +3,7 @@ package com.th.devops.biz.service.impl;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.th.common.core.exception.ServiceException;
 import com.th.common.core.utils.CollUtil;
+import com.th.common.core.utils.JsonUtil;
 import com.th.common.core.utils.ObjUtil;
 import com.th.common.core.utils.StrUtil;
 import com.th.common.jdbc.base.ServiceImpl;
@@ -11,6 +12,7 @@ import com.th.devops.api.dto.NotifyChannelDTO;
 import com.th.devops.api.entity.NotifyChannel;
 import com.th.devops.api.enums.NotifyTypeEnum;
 import com.th.devops.api.vo.NotifyChannelVO;
+import com.th.devops.biz.mapper.EnvMapper;
 import com.th.devops.biz.mapper.NotifyChannelMapper;
 import com.th.devops.biz.service.INotifyChannelService;
 import com.th.devops.biz.util.MaskUtil;
@@ -29,6 +31,7 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         implements INotifyChannelService {
 
     private final CipherTemplate cipherTemplate;
+    private final EnvMapper envMapper;
 
     @Override
     public List<NotifyChannelVO> pageList() {
@@ -45,19 +48,44 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         if (ObjUtil.isNotEmpty(body.getId()) && existing == null) {
             throw new ServiceException("通知渠道不存在");
         }
-        if (StrUtil.isBlank(body.getWebhook()) && existing == null) {
-            throw new ServiceException("webhook 不能为空");
+        int sendMode = body.getSendMode() == null ? 1 : body.getSendMode();
+        if (sendMode != 1 && sendMode != 2) {
+            throw new ServiceException("通知发送方式不合法");
+        }
+        if (body.getEnvId() != null && envMapper.selectById(body.getEnvId()) == null) {
+            throw new ServiceException("通知渠道绑定的环境不存在");
         }
         NotifyChannel channel = new NotifyChannel();
         channel.setId(body.getId());
         channel.setName(body.getName());
         channel.setType(body.getType());
-        channel.setWebhookCipher(StrUtil.isNotBlank(body.getWebhook())
-                ? cipherTemplate.encrypt(body.getWebhook().trim())
-                : existing.getWebhookCipher());
-        channel.setSecretCipher(StrUtil.isNotBlank(body.getSecret())
-                ? cipherTemplate.encrypt(body.getSecret().trim())
-                : existing == null ? null : existing.getSecretCipher());
+        channel.setSendMode(sendMode);
+        channel.setTargetUser(body.getTargetUser());
+        channel.setEnvId(body.getEnvId());
+        if (sendMode == 1) {
+            if (StrUtil.isBlank(body.getWebhook()) && existing == null) {
+                throw new ServiceException("webhook 不能为空");
+            }
+            channel.setWebhookCipher(StrUtil.isNotBlank(body.getWebhook())
+                    ? cipherTemplate.encrypt(body.getWebhook().trim())
+                    : existing.getWebhookCipher());
+            channel.setSecretCipher(StrUtil.isNotBlank(body.getSecret())
+                    ? cipherTemplate.encrypt(body.getSecret().trim())
+                    : existing == null ? null : existing.getSecretCipher());
+            channel.setConfigCipher(existing == null ? null : existing.getConfigCipher());
+        } else {
+            if (StrUtil.isBlank(body.getTargetUser())) {
+                throw new ServiceException("应用消息接收人不能为空");
+            }
+            if ((body.getConfig() == null || body.getConfig().isEmpty()) && existing == null) {
+                throw new ServiceException("应用消息参数不能为空");
+            }
+            channel.setWebhookCipher(null);
+            channel.setSecretCipher(null);
+            channel.setConfigCipher(body.getConfig() != null && !body.getConfig().isEmpty()
+                    ? cipherTemplate.encrypt(JsonUtil.toJson(body.getConfig()))
+                    : existing.getConfigCipher());
+        }
         channel.setEvents(body.getEvents() == null || body.getEvents().isEmpty()
                 ? "" : String.join(",", body.getEvents().stream().map(String::valueOf).toList()));
         channel.setEnabled(body.getEnabled() == null ? 1 : body.getEnabled());
@@ -83,12 +111,21 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         vo.setId(channel.getId());
         vo.setName(channel.getName());
         vo.setType(channel.getType());
+        vo.setSendMode(channel.getSendMode());
         try {
-            vo.setWebhookMask(MaskUtil.maskToken(cipherTemplate.decrypt(channel.getWebhookCipher())));
+            vo.setWebhookMask(StrUtil.isBlank(channel.getWebhookCipher()) ? null
+                    : MaskUtil.maskToken(cipherTemplate.decrypt(channel.getWebhookCipher())));
         } catch (Exception e) {
             vo.setWebhookMask("****");
         }
         vo.setSecretConfigured(StrUtil.isNotBlank(channel.getSecretCipher()));
+        vo.setConfigConfigured(StrUtil.isNotBlank(channel.getConfigCipher()));
+        vo.setTargetUser(channel.getTargetUser());
+        vo.setEnvId(channel.getEnvId());
+        if (channel.getEnvId() != null) {
+            var env = envMapper.selectById(channel.getEnvId());
+            vo.setEnvName(env == null ? null : env.getName());
+        }
         vo.setEvents(StrUtil.isBlank(channel.getEvents()) ? List.of()
                 : Arrays.stream(channel.getEvents().split(","))
                 .filter(StrUtil::isNotBlank)

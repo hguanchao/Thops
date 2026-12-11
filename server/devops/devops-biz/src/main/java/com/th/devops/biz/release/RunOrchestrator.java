@@ -535,6 +535,7 @@ public class RunOrchestrator {
         context.put("pipelineName", pipeline == null ? "-" : pipeline.getName());
         if (run.getEnvId() != null) {
             Env env = envMapper.selectById(run.getEnvId());
+            context.put("envId", run.getEnvId());
             context.put("envName", env == null ? "-" : env.getName());
         }
         RunStatusEnum status = RunStatusEnum.of(run.getStatus());

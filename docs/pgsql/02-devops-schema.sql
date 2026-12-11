@@ -765,6 +765,7 @@ CREATE TABLE IF NOT EXISTS dev_approval (
     release_id      bigint,
     run_id          bigint,
     stage_key       varchar(64),
+    env_id          bigint,
     type            smallint     NOT NULL DEFAULT 1,
     status          smallint     NOT NULL DEFAULT 0,
     level           integer      NOT NULL DEFAULT 1,
@@ -786,11 +787,13 @@ CREATE TABLE IF NOT EXISTS dev_approval (
     is_deleted      smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_approval PRIMARY KEY (id)
 );
+ALTER TABLE dev_approval ADD COLUMN IF NOT EXISTS env_id bigint;
 COMMENT ON TABLE dev_approval IS '审批表';
 COMMENT ON COLUMN dev_approval.id IS '主键id';
 COMMENT ON COLUMN dev_approval.release_id IS '发布单id，发布审批使用';
 COMMENT ON COLUMN dev_approval.run_id IS '运行id，运行内审批使用';
 COMMENT ON COLUMN dev_approval.stage_key IS '运行内审批对应的阶段标识';
+COMMENT ON COLUMN dev_approval.env_id IS '审批所属环境id，用于按环境推送渠道';
 COMMENT ON COLUMN dev_approval.type IS '审批类型 1=RELEASE 发布审批 2=EXEMPT 门禁豁免 3=RUN 流水线审批';
 COMMENT ON COLUMN dev_approval.status IS '审批状态 0=待处理 1=通过 2=拒绝 3=过期';
 COMMENT ON COLUMN dev_approval.level IS '当前审批级别，从 1 开始';
@@ -824,8 +827,12 @@ CREATE TABLE IF NOT EXISTS dev_notify_channel (
     id             bigint       NOT NULL,
     name           varchar(64)  NOT NULL,
     type           smallint     NOT NULL,
+    send_mode      smallint     NOT NULL DEFAULT 1,
     webhook_cipher text,
     secret_cipher  text,
+    config_cipher  text,
+    target_user    varchar(1024),
+    env_id         bigint,
     event_codes    varchar(255),
     enabled        smallint     NOT NULL DEFAULT 1,
     remark         varchar(255),
@@ -836,11 +843,19 @@ CREATE TABLE IF NOT EXISTS dev_notify_channel (
     is_deleted     smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_notify_channel PRIMARY KEY (id)
 );
+ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS send_mode smallint NOT NULL DEFAULT 1;
+ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS config_cipher text;
+ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS target_user varchar(1024);
+ALTER TABLE dev_notify_channel ADD COLUMN IF NOT EXISTS env_id bigint;
 COMMENT ON TABLE dev_notify_channel IS '通知渠道表';
 COMMENT ON COLUMN dev_notify_channel.id IS '主键id';
 COMMENT ON COLUMN dev_notify_channel.name IS '渠道名称';
 COMMENT ON COLUMN dev_notify_channel.type IS '渠道类型 1=WECOM 企业微信 2=DINGTALK 钉钉';
+COMMENT ON COLUMN dev_notify_channel.send_mode IS '发送方式 1=群机器人 2=应用消息/工作通知';
 COMMENT ON COLUMN dev_notify_channel.webhook_cipher IS 'webhook 地址的 AES-GCM 密文';
+COMMENT ON COLUMN dev_notify_channel.config_cipher IS '应用消息/工作通知配置的 AES-GCM 密文 JSON';
+COMMENT ON COLUMN dev_notify_channel.target_user IS '接收人，企微用|分隔，钉钉用逗号分隔';
+COMMENT ON COLUMN dev_notify_channel.env_id IS '环境id，空表示全局渠道';
 COMMENT ON COLUMN dev_notify_channel.secret_cipher IS '签名密钥的 AES-GCM 密文';
 COMMENT ON COLUMN dev_notify_channel.event_codes IS '订阅事件编码，逗号分隔，空表示全部';
 COMMENT ON COLUMN dev_notify_channel.enabled IS '是否启用 0=否 1=是';
@@ -852,6 +867,7 @@ COMMENT ON COLUMN dev_notify_channel.update_time IS '更新时间';
 COMMENT ON COLUMN dev_notify_channel.is_deleted IS '是否删除 0=否 1=是';
 
 CREATE INDEX IF NOT EXISTS idx_dev_notify_channel_type_enabled ON dev_notify_channel (type, enabled);
+CREATE INDEX IF NOT EXISTS idx_dev_notify_channel_env_enabled ON dev_notify_channel (env_id, enabled);
 
 -- ----------------------------------------------------------------------------
 -- dev_notify_record 通知记录

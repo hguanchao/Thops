@@ -449,8 +449,13 @@ export interface NotifyChannelVO {
   id: ID;
   name: string;
   type: number;
-  webhookMask: string;
-  secretConfigured: boolean;
+  sendMode?: number;
+  webhookMask?: string;
+  secretConfigured?: boolean;
+  configConfigured?: boolean;
+  targetUser?: string;
+  envId?: ID;
+  envName?: string;
   events: number[];
   enabled: number;
   remark?: string;

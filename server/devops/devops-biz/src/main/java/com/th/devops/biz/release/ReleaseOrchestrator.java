@@ -271,6 +271,7 @@ public class ReleaseOrchestrator {
         Map<String, Object> context = new HashMap<>();
         context.put("appName", app == null ? "-" : app.getCode() + " / " + app.getName());
         context.put("pipelineName", "-");
+        context.put("envId", release.getEnvId());
         context.put("envName", env == null ? "-" : env.getName());
         context.put("statusText", statusText);
         context.put("triggerAccount", release.getOperator() == null ? "-" : String.valueOf(release.getOperator()));

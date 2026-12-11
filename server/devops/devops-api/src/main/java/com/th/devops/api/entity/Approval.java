@@ -29,6 +29,11 @@ public class Approval extends BaseEntity {
     private String stageKey;
 
     /**
+     * 审批所属环境id
+     */
+    private Long envId;
+
+    /**
      * 类型，见 ApprovalTypeEnum
      */
     private Integer type;

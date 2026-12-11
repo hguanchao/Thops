@@ -67,7 +67,8 @@ public class ApprovalServiceImpl implements IApprovalService {
     public void createForRelease(Release release, Env env) {
         List<ApproverConfig> configs = parseConfigs(env == null ? null : env.getApproverConfig());
         int total = Math.max(configs.size(), 1);
-        createLevel(release.getId(), null, null, ApprovalTypeEnum.RELEASE.getCode(), 1, total, configs);
+        createLevel(release.getId(), null, null, env == null ? release.getEnvId() : env.getId(),
+                ApprovalTypeEnum.RELEASE.getCode(), 1, total, configs);
     }
 
     @Override
@@ -76,7 +77,8 @@ public class ApprovalServiceImpl implements IApprovalService {
         Env env = envId == null ? null : envMapper.selectById(envId);
         List<ApproverConfig> configs = parseConfigs(env == null ? null : env.getApproverConfig());
         int total = Math.max(configs.size(), 1);
-        createLevel(null, run.getId(), stage.getStageKey(), ApprovalTypeEnum.RUN.getCode(), 1, total, configs);
+        createLevel(null, run.getId(), stage.getStageKey(), envId,
+                ApprovalTypeEnum.RUN.getCode(), 1, total, configs);
     }
 
     @Override
@@ -86,6 +88,7 @@ public class ApprovalServiceImpl implements IApprovalService {
         }
         Approval approval = new Approval();
         approval.setReleaseId(release.getId());
+        approval.setEnvId(env == null ? release.getEnvId() : env.getId());
         approval.setType(ApprovalTypeEnum.EXEMPT.getCode());
         approval.setStatus(ApprovalStatusEnum.PENDING.getCode());
         approval.setLevel(1);
@@ -223,8 +226,8 @@ public class ApprovalServiceImpl implements IApprovalService {
             approval.setStatus(ApprovalStatusEnum.APPROVED.getCode());
             approvalMapper.updateById(approval);
             List<ApproverConfig> configs = parseConfigs(approval.getApproverConfig());
-            createLevel(approval.getReleaseId(), approval.getRunId(), approval.getStageKey(), approval.getType(),
-                    approval.getLevel() + 1, approval.getTotalLevel(), configs);
+            createLevel(approval.getReleaseId(), approval.getRunId(), approval.getStageKey(), approval.getEnvId(),
+                    approval.getType(), approval.getLevel() + 1, approval.getTotalLevel(), configs);
             return new ApprovalHandleResult(true, "本级审批通过，已流转下一级");
         }
         approval.setStatus(ApprovalStatusEnum.APPROVED.getCode());
@@ -234,12 +237,13 @@ public class ApprovalServiceImpl implements IApprovalService {
         return new ApprovalHandleResult(true, "审批通过");
     }
 
-    private void createLevel(Long releaseId, Long runId, String stageKey, Integer type, int level, int total,
-                             List<ApproverConfig> configs) {
+    private void createLevel(Long releaseId, Long runId, String stageKey, Long envId, Integer type,
+                             int level, int total, List<ApproverConfig> configs) {
         Approval approval = new Approval();
         approval.setReleaseId(releaseId);
         approval.setRunId(runId);
         approval.setStageKey(stageKey);
+        approval.setEnvId(envId);
         approval.setType(type);
         approval.setStatus(ApprovalStatusEnum.PENDING.getCode());
         approval.setLevel(level);
@@ -300,6 +304,7 @@ public class ApprovalServiceImpl implements IApprovalService {
     private void dispatchResult(Approval approval, String statusText) {
         Map<String, Object> context = new java.util.HashMap<>();
         context.put("statusText", statusText);
+        context.put("envId", approval.getEnvId());
         context.put("url", properties.getGatewayBaseUrl()
                 + (approval.getReleaseId() != null
                 ? "/releases/" + approval.getReleaseId() : "/runs/" + approval.getRunId()));

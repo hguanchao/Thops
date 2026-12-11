@@ -15,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * 单渠道发送与记录
@@ -51,15 +53,25 @@ public class NotifySender {
             notifyRecordMapper.insert(record);
         }
         try {
-            String webhook = cipherTemplate.decrypt(channel.getWebhookCipher());
-            String secret = cipherTemplate.decrypt(channel.getSecretCipher());
-            if (StrUtil.isBlank(webhook)) {
-                throw new IllegalStateException("webhook 未配置");
-            }
-            if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
-                wecomClient.sendMarkdown(webhook, secret, message.getContent());
+            if (Integer.valueOf(2).equals(channel.getSendMode())) {
+                Map<String, String> config = appConfig(channel);
+                if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
+                    wecomClient.sendAppMarkdown(config, channel.getTargetUser(), message.getContent());
+                } else {
+                    dingTalkClient.sendWorkNoticeMarkdown(config, channel.getTargetUser(),
+                            message.getTitle(), message.getContent());
+                }
             } else {
-                dingTalkClient.sendMarkdown(webhook, secret, message.getTitle(), message.getContent());
+                String webhook = cipherTemplate.decrypt(channel.getWebhookCipher());
+                String secret = cipherTemplate.decrypt(channel.getSecretCipher());
+                if (StrUtil.isBlank(webhook)) {
+                    throw new IllegalStateException("webhook 未配置");
+                }
+                if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
+                    wecomClient.sendMarkdown(webhook, secret, message.getContent());
+                } else {
+                    dingTalkClient.sendMarkdown(webhook, secret, message.getTitle(), message.getContent());
+                }
             }
             record.setStatus(NotifyStatusEnum.SUCCESS.getCode());
             record.setSentAt(new Date());
@@ -75,6 +87,18 @@ public class NotifySender {
             log.warn("Notify send failed, channel={}, event={}", channel.getId(), event, e);
             return false;
         }
+    }
+
+    private Map<String, String> appConfig(NotifyChannel channel) {
+        if (StrUtil.isBlank(channel.getConfigCipher())) {
+            throw new IllegalStateException("应用消息参数未配置");
+        }
+        Map<String, Object> raw = JsonUtil.toBean(cipherTemplate.decrypt(channel.getConfigCipher()), Map.class);
+        Map<String, String> config = new LinkedHashMap<>();
+        if (raw != null) {
+            raw.forEach((key, value) -> config.put(key, value == null ? null : String.valueOf(value)));
+        }
+        return config;
     }
 
     private NotifyRecord findRetryRecord(Long channelId, String eventId) {

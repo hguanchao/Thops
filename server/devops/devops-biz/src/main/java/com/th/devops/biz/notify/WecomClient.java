@@ -36,6 +36,50 @@ public class WecomClient {
         check(response);
     }
 
+    /**
+     * 应用消息发送 markdown
+     *
+     * @param config     corpId/corpSecret/agentId
+     * @param targetUser 接收人，| 分隔
+     * @param content    markdown
+     */
+    public void sendAppMarkdown(Map<String, String> config, String targetUser, String content) {
+        if (StrUtil.isBlank(config.get("agentId"))) {
+            throw new IllegalStateException("企微应用消息缺少 agentId");
+        }
+        String token = accessToken(config.get("corpId"), config.get("corpSecret"));
+        String url = "https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token=" + urlEncode(token);
+        Map<String, Object> body = Map.of(
+                "touser", targetUser.replace(",", "|"),
+                "msgtype", "markdown",
+                "agentid", Integer.valueOf(config.get("agentId")),
+                "markdown", Map.of("content", content),
+                "safe", 0);
+        String response = client.post().uri(url).contentType(MediaType.APPLICATION_JSON)
+                .body(body).retrieve().body(String.class);
+        check(response);
+    }
+
+    private String accessToken(String corpId, String corpSecret) {
+        if (StrUtil.isBlank(corpId) || StrUtil.isBlank(corpSecret)) {
+            throw new IllegalStateException("企微应用消息缺少 corpId 或 corpSecret");
+        }
+        String url = "https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid=" + urlEncode(corpId)
+                + "&corpsecret=" + urlEncode(corpSecret);
+        String response = client.get().uri(url).retrieve().body(String.class);
+        check(response);
+        JsonNode node = JsonUtil.readTree(response);
+        String token = node.path("access_token").isString() ? node.path("access_token").stringValue() : null;
+        if (StrUtil.isBlank(token)) {
+            throw new IllegalStateException("企微 access_token 获取失败");
+        }
+        return token;
+    }
+
+    private String urlEncode(String value) {
+        return java.net.URLEncoder.encode(value == null ? "" : value, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     private String signedUrl(String webhook, String secret) {
         if (StrUtil.isBlank(secret)) {
             return webhook;

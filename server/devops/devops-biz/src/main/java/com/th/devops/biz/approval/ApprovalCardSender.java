@@ -80,48 +80,70 @@ public class ApprovalCardSender {
         }
         String expire = approval.getExpireAt() == null ? "-"
                 : new SimpleDateFormat("yyyy-MM-dd HH:mm").format(approval.getExpireAt());
+        Long envId = approval.getEnvId();
         for (var channel : channelService.listEnabled()) {
-            if (StrUtil.isNotBlank(channel.getEvents())
-                    && java.util.Arrays.stream(channel.getEvents().split(","))
-                    .map(String::trim).noneMatch("4"::equals)) {
-                // 未订阅「审批待处理」的渠道不推送审批卡片
+            if (!com.th.devops.biz.notify.NotifyChannelMatcher.matches(channel, 4, envId)) {
+                // 未订阅「审批待处理」或环境不匹配的渠道不推送审批卡片
                 continue;
             }
             try {
-                String webhook = cipherTemplate.decrypt(channel.getWebhookCipher());
-                String secret = cipherTemplate.decrypt(channel.getSecretCipher());
-                if (StrUtil.isBlank(webhook)) {
-                    continue;
-                }
                 String approveUrl = callbackUrl("wecom", approval, "approve");
                 String rejectUrl = callbackUrl("wecom", approval, "reject");
-                if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
-                    String content = "### 审批待处理\n"
-                            + "> 应用：" + appName + "\n"
-                            + "> 制品：" + artifactTag + "\n"
-                            + "> 环境：" + envName + "\n"
-                            + "> 发起人：" + initiator + "\n"
-                            + "> 超时：" + expire + "\n\n"
-                            + "[✅ 同意](" + approveUrl + ")  [❌ 拒绝](" + rejectUrl + ")";
-                    wecomClient.sendMarkdown(webhook, secret, content);
+                String wecomContent = "### 审批待处理\n"
+                        + "> 应用：" + appName + "\n"
+                        + "> 制品：" + artifactTag + "\n"
+                        + "> 环境：" + envName + "\n"
+                        + "> 发起人：" + initiator + "\n"
+                        + "> 超时：" + expire + "\n\n"
+                        + "[✅ 同意](" + approveUrl + ")  [❌ 拒绝](" + rejectUrl + ")";
+                String dingApproveUrl = callbackUrl("dingtalk", approval, "approve");
+                String dingRejectUrl = callbackUrl("dingtalk", approval, "reject");
+                String dingText = "### 审批待处理\n"
+                        + "> 应用：" + appName + "\n"
+                        + "> 制品：" + artifactTag + "\n"
+                        + "> 环境：" + envName + "\n"
+                        + "> 发起人：" + initiator + "\n"
+                        + "> 超时：" + expire;
+                List<Map<String, String>> buttons = List.of(
+                        Map.of("title", "同意", "actionURL", dingApproveUrl),
+                        Map.of("title", "拒绝", "actionURL", dingRejectUrl));
+                if (Integer.valueOf(2).equals(channel.getSendMode())) {
+                    Map<String, String> config = appConfig(channel);
+                    if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
+                        wecomClient.sendAppMarkdown(config, channel.getTargetUser(), wecomContent);
+                    } else {
+                        dingTalkClient.sendWorkNoticeActionCard(config, channel.getTargetUser(),
+                                "Thops 审批待处理", dingText, buttons);
+                    }
                 } else {
-                    String dingApproveUrl = callbackUrl("dingtalk", approval, "approve");
-                    String dingRejectUrl = callbackUrl("dingtalk", approval, "reject");
-                    String text = "### 审批待处理\n"
-                            + "> 应用：" + appName + "\n"
-                            + "> 制品：" + artifactTag + "\n"
-                            + "> 环境：" + envName + "\n"
-                            + "> 发起人：" + initiator + "\n"
-                            + "> 超时：" + expire;
-                    dingTalkClient.sendActionCard(webhook, secret, "Thops 审批待处理", text,
-                            List.of(Map.of("title", "同意", "actionURL", dingApproveUrl),
-                                    Map.of("title", "拒绝", "actionURL", dingRejectUrl)));
+                    String webhook = cipherTemplate.decrypt(channel.getWebhookCipher());
+                    String secret = cipherTemplate.decrypt(channel.getSecretCipher());
+                    if (StrUtil.isBlank(webhook)) {
+                        continue;
+                    }
+                    if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
+                        wecomClient.sendMarkdown(webhook, secret, wecomContent);
+                    } else {
+                        dingTalkClient.sendActionCard(webhook, secret, "Thops 审批待处理", dingText, buttons);
+                    }
                 }
             } catch (Exception e) {
                 log.warn("Send approval card failed, approvalId={}, channel={}",
                         approval.getId(), channel.getId(), e);
             }
         }
+    }
+
+    private Map<String, String> appConfig(com.th.devops.api.entity.NotifyChannel channel) {
+        if (StrUtil.isBlank(channel.getConfigCipher())) {
+            throw new IllegalStateException("应用消息参数未配置");
+        }
+        Map<String, Object> raw = JsonUtil.toBean(cipherTemplate.decrypt(channel.getConfigCipher()), Map.class);
+        Map<String, String> config = new java.util.LinkedHashMap<>();
+        if (raw != null) {
+            raw.forEach((key, value) -> config.put(key, value == null ? null : String.valueOf(value)));
+        }
+        return config;
     }
 
     private String callbackUrl(String channel, com.th.devops.api.entity.Approval approval, String action) {

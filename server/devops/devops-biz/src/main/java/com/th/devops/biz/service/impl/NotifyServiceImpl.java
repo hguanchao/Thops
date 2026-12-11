@@ -44,6 +44,16 @@ public class NotifyServiceImpl implements INotifyService {
         message.setEventId(UUID.randomUUID().toString());
         message.setTitle(NotifyTemplate.title(event));
         message.setContent(NotifyTemplate.render(event, context));
+        Object envId = context.get("envId");
+        if (envId instanceof Number number) {
+            message.setEnvId(number.longValue());
+        } else if (envId != null) {
+            try {
+                message.setEnvId(Long.valueOf(String.valueOf(envId)));
+            } catch (NumberFormatException ignored) {
+                // 非数字环境标识按全局事件处理
+            }
+        }
         Outbox outbox = new Outbox();
         outbox.setEventType(event.name());
         outbox.setPayload(JsonUtil.toJson(message));

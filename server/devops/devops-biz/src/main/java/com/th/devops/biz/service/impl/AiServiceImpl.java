@@ -158,6 +158,7 @@ public class AiServiceImpl implements IAiService {
         Map<String, Object> context = new HashMap<>();
         context.put("appName", app == null ? "-" : app.getCode() + " / " + app.getName());
         context.put("pipelineName", pipeline == null ? "-" : pipeline.getName());
+        context.put("envId", run.getEnvId());
         context.put("envName", env == null ? "-" : env.getName());
         context.put("statusText", "失败");
         context.put("triggerAccount", run.getTriggerAccount());

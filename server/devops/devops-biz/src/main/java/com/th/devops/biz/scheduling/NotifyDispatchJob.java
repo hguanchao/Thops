@@ -72,7 +72,8 @@ public class NotifyDispatchJob {
             return;
         }
         List<NotifyChannel> subscribed = channels.stream()
-                .filter(channel -> subscribed(channel, eventEnum))
+                .filter(channel -> com.th.devops.biz.notify.NotifyChannelMatcher.matches(
+                        channel, eventEnum.getCode(), message.getEnvId()))
                 .toList();
         if (subscribed.isEmpty()) {
             event.setSentAt(new Date());
