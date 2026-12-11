@@ -26,4 +26,19 @@ public class DoraVO {
 
     @Schema(description = "趋势")
     private List<DoraPointVO> trend;
+
+    @Schema(description = "恢复时长P50小时")
+    private Double recoveryP50Hours;
+
+    @Schema(description = "恢复时长P95小时")
+    private Double recoveryP95Hours;
+
+    @Schema(description = "变更前置时间P95小时")
+    private Double leadTimeP95Hours;
+
+    @Schema(description = "综合等级 ELITE/HIGH/MEDIUM/LOW")
+    private String grade;
+
+    @Schema(description = "按应用对比")
+    private List<DoraAppVO> apps;
 }

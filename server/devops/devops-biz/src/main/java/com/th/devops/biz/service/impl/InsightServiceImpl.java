@@ -10,6 +10,7 @@ import com.th.common.core.utils.CollUtil;
 import com.th.common.core.utils.StrUtil;
 import com.th.devops.api.dto.query.AuditQuery;
 import com.th.devops.api.dto.query.StatQuery;
+import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.Approval;
 import com.th.devops.api.entity.AiAnalysis;
 import com.th.devops.api.entity.Artifact;
@@ -32,7 +33,9 @@ import com.th.devops.api.vo.RunVO;
 import com.th.devops.api.vo.StatVO;
 import com.th.devops.api.vo.TraceVO;
 import com.th.devops.biz.insight.AuditExportRow;
+import com.th.devops.biz.insight.DoraCalculator;
 import com.th.devops.biz.insight.StatExportRow;
+import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.ApprovalMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
 import com.th.devops.biz.mapper.AiAnalysisMapper;
@@ -79,6 +82,7 @@ public class InsightServiceImpl implements IInsightService {
     private final ApprovalMapper approvalMapper;
     private final EnvMapper envMapper;
     private final AiAnalysisMapper aiAnalysisMapper;
+    private final AppMapper appMapper;
 
     @Override
     public IPage<AuditVO> auditPage(AuditQuery body) {
@@ -129,6 +133,14 @@ public class InsightServiceImpl implements IInsightService {
             trend.add(point);
         }
         vo.setTrend(trend);
+        // 深度看板：分位数、等级、按应用对比
+        List<Double> recoveryValues = recoveryValues(start, end, body.getAppId());
+        List<Double> leadValues = leadTimeValues(start, end, body.getAppId());
+        vo.setRecoveryP50Hours(DoraCalculator.percentile(recoveryValues, 0.50));
+        vo.setRecoveryP95Hours(DoraCalculator.percentile(recoveryValues, 0.95));
+        vo.setLeadTimeP95Hours(DoraCalculator.percentile(leadValues, 0.95));
+        vo.setGrade(DoraCalculator.grade(vo));
+        vo.setApps(appComparison(start, end, rows));
         return vo;
     }
 
@@ -303,6 +315,11 @@ public class InsightServiceImpl implements IInsightService {
     }
 
     private Double leadTime(LocalDate start, LocalDate end, Long appId) {
+        List<Double> values = leadTimeValues(start, end, appId);
+        return values.isEmpty() ? 0D : round(values.stream().mapToDouble(Double::doubleValue).average().orElse(0));
+    }
+
+    private List<Double> leadTimeValues(LocalDate start, LocalDate end, Long appId) {
         List<Release> releases = releaseMapper.selectList(Wrappers.<Release>lambdaQuery()
                 .eq(appId != null, Release::getAppId, appId)
                 .eq(Release::getStatus, ReleaseStatusEnum.DEPLOYED.getCode())
@@ -316,10 +333,15 @@ public class InsightServiceImpl implements IInsightService {
                         (release.getFinishedAt().getTime() - artifact.getCreateTime().getTime()) / 3600000D));
             }
         }
-        return values.isEmpty() ? 0D : round(values.stream().mapToDouble(Double::doubleValue).average().orElse(0));
+        return values;
     }
 
     private Double recoveryTime(LocalDate start, LocalDate end, Long appId) {
+        List<Double> values = recoveryValues(start, end, appId);
+        return values.isEmpty() ? 0D : round(values.stream().mapToDouble(Double::doubleValue).average().orElse(0));
+    }
+
+    private List<Double> recoveryValues(LocalDate start, LocalDate end, Long appId) {
         List<Release> failed = releaseMapper.selectList(Wrappers.<Release>lambdaQuery()
                 .eq(appId != null, Release::getAppId, appId)
                 .in(Release::getStatus, ReleaseStatusEnum.FAILED.getCode(), ReleaseStatusEnum.ROLLED_BACK.getCode())
@@ -342,7 +364,35 @@ public class InsightServiceImpl implements IInsightService {
                         (next.getFinishedAt().getTime() - release.getFinishedAt().getTime()) / 3600000D));
             }
         }
-        return values.isEmpty() ? 0D : round(values.stream().mapToDouble(Double::doubleValue).average().orElse(0));
+        return values;
+    }
+
+    /**
+     * 按应用汇总 DORA 指标，便于横向对比
+     */
+    private List<com.th.devops.api.vo.DoraAppVO> appComparison(LocalDate start, LocalDate end,
+                                                               List<StatDaily> rows) {
+        Map<Long, List<StatDaily>> byApp = rows.stream().collect(Collectors.groupingBy(StatDaily::getAppId));
+        List<com.th.devops.api.vo.DoraAppVO> result = new ArrayList<>();
+        for (Map.Entry<Long, List<StatDaily>> entry : byApp.entrySet()) {
+            Long appId = entry.getKey();
+            List<StatDaily> daily = entry.getValue();
+            long total = daily.stream().mapToLong(item -> item.getReleaseTotal() == null ? 0 : item.getReleaseTotal()).sum();
+            long fail = daily.stream().mapToLong(item -> item.getReleaseFail() == null ? 0 : item.getReleaseFail()).sum();
+            long days = ChronoUnit.DAYS.between(start, end) + 1;
+            com.th.devops.api.vo.DoraAppVO vo = new com.th.devops.api.vo.DoraAppVO();
+            vo.setAppId(appId);
+            App app = appMapper.selectById(appId);
+            vo.setAppName(app == null ? null : app.getName());
+            vo.setDeployFrequency(days == 0 ? 0D : round(total / (double) days));
+            vo.setChangeFailureRate(total == 0 ? 0D : round(fail / (double) total));
+            vo.setLeadTimeHours(leadTime(start, end, appId));
+            vo.setRecoveryHours(recoveryTime(start, end, appId));
+            result.add(vo);
+        }
+        result.sort(Comparator.comparing(com.th.devops.api.vo.DoraAppVO::getDeployFrequency,
+                Comparator.reverseOrder()));
+        return result;
     }
 
     private int p95(List<Integer> sorted) {
