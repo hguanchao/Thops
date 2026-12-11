@@ -57,6 +57,16 @@ public interface GitProvider {
     WebhookEvent parseWebhook(Map<String, String> headers, String body);
 
     /**
+     * 拉取 MR/Tag 事件涉及的变更文件，供路径过滤
+     *
+     * @param repoUrl 仓库地址
+     * @param token   AccessToken
+     * @param event   事件
+     * @return 文件路径；无法获取时返回空列表
+     */
+    List<String> changedPaths(String repoUrl, String token, WebhookEvent event);
+
+    /**
      * 验签
      *
      * @param secret  应用 webhook 密钥

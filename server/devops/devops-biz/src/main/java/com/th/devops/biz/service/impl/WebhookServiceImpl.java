@@ -12,6 +12,7 @@ import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Repo;
 import com.th.devops.api.enums.AppStatusEnum;
+import com.th.devops.api.enums.TriggerTypeEnum;
 import com.th.devops.biz.constant.DevopsConst;
 import com.th.devops.biz.constant.DevopsError;
 import com.th.devops.biz.git.GitProvider;
@@ -89,6 +90,7 @@ public class WebhookServiceImpl implements IWebhookService {
         if (CollUtil.isEmpty(pipelines)) {
             return 0;
         }
+        enrichChangedPaths(repo, provider, event, pipelines);
         int triggered = 0;
         for (Pipeline pipeline : pipelines) {
             if (!triggerRuleMatcher.matches(pipeline.getTriggerConfig(), event)) {
@@ -105,6 +107,34 @@ public class WebhookServiceImpl implements IWebhookService {
             }
         }
         return triggered;
+    }
+
+    /**
+     * MR/Tag 事件默认不带变更文件，存在路径过滤时按需拉取
+     */
+    private void enrichChangedPaths(Repo repo, GitProvider provider, WebhookEvent event,
+                                    List<Pipeline> pipelines) {
+        if (!event.getChangedPaths().isEmpty()) {
+            return;
+        }
+        if (!TriggerTypeEnum.MR.getCode().equals(event.getTriggerType())
+                && !TriggerTypeEnum.TAG.getCode().equals(event.getTriggerType())) {
+            return;
+        }
+        boolean needPaths = pipelines.stream()
+                .anyMatch(pipeline -> triggerRuleMatcher.hasPathFilter(pipeline.getTriggerConfig()));
+        if (!needPaths || StrUtil.isBlank(repo.getTokenCipher())) {
+            return;
+        }
+        try {
+            String token = cipherTemplate.decrypt(repo.getTokenCipher());
+            if (StrUtil.isNotBlank(token)) {
+                event.setChangedPaths(provider.changedPaths(repo.getUrl(), token, event));
+            }
+        } catch (Exception e) {
+            // 拉取失败按无变更文件处理，保留 fail-open 行为
+            log.warn("Load changed paths failed, repo={}, event={}", repo.getId(), event.getEvent(), e);
+        }
     }
 
     private boolean deduplicate(String deliveryId, String body) {

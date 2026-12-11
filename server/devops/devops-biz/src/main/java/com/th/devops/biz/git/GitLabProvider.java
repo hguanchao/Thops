@@ -110,6 +110,8 @@ public class GitLabProvider extends AbstractGitProvider {
                 event.setCommitSha(nestedText(attrs, "last_commit", "id"));
                 event.setCommitMessage(text(attrs, "title"));
                 event.setAuthor(nestedText(root, "user", "username"));
+                event.setChangeNumber(attrs.path("iid").isNumber()
+                        ? String.valueOf(attrs.path("iid").intValue()) : null);
             }
             case "Tag Push Hook" -> {
                 event.setTriggerType(TriggerTypeEnum.TAG.getCode());
@@ -124,6 +126,49 @@ public class GitLabProvider extends AbstractGitProvider {
             }
         }
         return event;
+    }
+
+    @Override
+    public List<String> changedPaths(String repoUrl, String token, WebhookEvent event) {
+        try {
+            GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+            String project = URLEncoder.encode(address.repoPath(), StandardCharsets.UTF_8);
+            String url;
+            if (TriggerTypeEnum.MR.getCode().equals(event.getTriggerType())
+                    && event.getChangeNumber() != null) {
+                url = address.apiBase(3) + "/projects/" + project + "/merge_requests/"
+                        + event.getChangeNumber() + "/changes";
+            } else if (TriggerTypeEnum.TAG.getCode().equals(event.getTriggerType())
+                    && event.getCommitSha() != null) {
+                url = address.apiBase(3) + "/projects/" + project + "/repository/commits/"
+                        + event.getCommitSha() + "/diff";
+            } else {
+                return List.of();
+            }
+            JsonNode node = getJson(url, headers(token));
+            List<String> paths = new ArrayList<>();
+            JsonNode changes = node == null ? null : node.path("changes");
+            if (changes != null && changes.isArray()) {
+                for (JsonNode item : changes) {
+                    addPath(paths, text(item, "new_path"));
+                    addPath(paths, text(item, "old_path"));
+                }
+            } else if (node != null && node.isArray()) {
+                for (JsonNode item : node) {
+                    addPath(paths, text(item, "new_path"));
+                    addPath(paths, text(item, "old_path"));
+                }
+            }
+            return paths;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private void addPath(List<String> paths, String path) {
+        if (path != null && !paths.contains(path)) {
+            paths.add(path);
+        }
     }
 
     @Override

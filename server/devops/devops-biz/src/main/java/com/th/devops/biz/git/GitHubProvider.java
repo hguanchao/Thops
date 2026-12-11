@@ -106,6 +106,8 @@ public class GitHubProvider extends AbstractGitProvider {
                 event.setCommitSha(nestedText(pr, "head", "sha"));
                 event.setCommitMessage(text(pr, "title"));
                 event.setAuthor(nestedText(root, "sender", "login"));
+                event.setChangeNumber(pr.path("number").isNumber()
+                        ? String.valueOf(pr.path("number").intValue()) : text(root, "number"));
             }
             case "create" -> {
                 if ("tag".equals(text(root, "ref_type"))) {
@@ -121,6 +123,48 @@ public class GitHubProvider extends AbstractGitProvider {
             }
         }
         return event;
+    }
+
+    @Override
+    public List<String> changedPaths(String repoUrl, String token, WebhookEvent event) {
+        try {
+            GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+            String url;
+            String field;
+            if (TriggerTypeEnum.MR.getCode().equals(event.getTriggerType())
+                    && event.getChangeNumber() != null) {
+                url = address.apiBase(1) + "/repos/" + address.repoPath()
+                        + "/pulls/" + event.getChangeNumber() + "/files?per_page=100";
+                field = "filename";
+            } else if (TriggerTypeEnum.TAG.getCode().equals(event.getTriggerType())
+                    && event.getCommitSha() != null) {
+                url = address.apiBase(1) + "/repos/" + address.repoPath()
+                        + "/commits/" + event.getCommitSha();
+                field = "filename";
+            } else {
+                return List.of();
+            }
+            JsonNode node = getJson(url, headers(token));
+            List<String> paths = new ArrayList<>();
+            if (node != null && node.isArray()) {
+                for (JsonNode item : node) {
+                    String path = text(item, field);
+                    if (path != null) {
+                        paths.add(path);
+                    }
+                }
+            } else if (node != null && node.path("files").isArray()) {
+                for (JsonNode item : node.path("files")) {
+                    String path = text(item, field);
+                    if (path != null) {
+                        paths.add(path);
+                    }
+                }
+            }
+            return paths;
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     @Override

@@ -109,6 +109,10 @@ public class GiteeProvider extends AbstractGitProvider {
                 event.setCommitSha(text(attrs, "sha"));
                 event.setCommitMessage(text(attrs, "title"));
                 event.setAuthor(nestedText(root, "user", "login"));
+                event.setChangeNumber(root.path("number").isNumber()
+                        ? String.valueOf(root.path("number").intValue())
+                        : root.path("pull_request").path("number").isNumber()
+                        ? String.valueOf(root.path("pull_request").path("number").intValue()) : null);
             }
             case "Tag Push Hook" -> {
                 event.setTriggerType(TriggerTypeEnum.TAG.getCode());
@@ -123,6 +127,42 @@ public class GiteeProvider extends AbstractGitProvider {
             }
         }
         return event;
+    }
+
+    @Override
+    public List<String> changedPaths(String repoUrl, String token, WebhookEvent event) {
+        try {
+            GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+            String base = address.apiBase(2) + "/repos/" + address.repoPath();
+            String url;
+            if (TriggerTypeEnum.MR.getCode().equals(event.getTriggerType())
+                    && event.getChangeNumber() != null) {
+                url = base + "/pulls/" + event.getChangeNumber() + "/files";
+            } else if (TriggerTypeEnum.TAG.getCode().equals(event.getTriggerType())
+                    && event.getCommitSha() != null) {
+                url = base + "/commits/" + event.getCommitSha();
+            } else {
+                return List.of();
+            }
+            url = url + (url.contains("?") ? "&" : "?") + tokenQuery(token);
+            JsonNode node = getJson(url, headers(token));
+            List<String> paths = new ArrayList<>();
+            JsonNode files = node == null ? null : (node.isArray() ? node : node.path("files"));
+            if (files != null && files.isArray()) {
+                for (JsonNode item : files) {
+                    String path = item.isString() ? item.stringValue() : text(item, "filename");
+                    if (path == null) {
+                        path = text(item, "new_path");
+                    }
+                    if (path != null && !paths.contains(path)) {
+                        paths.add(path);
+                    }
+                }
+            }
+            return paths;
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     @Override

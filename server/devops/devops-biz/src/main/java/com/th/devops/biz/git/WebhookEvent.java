@@ -31,6 +31,11 @@ public class WebhookEvent {
 
     private String tag;
 
+    /**
+     * MR/PR 编号，用于拉取变更文件
+     */
+    private String changeNumber;
+
     private List<String> changedPaths = new ArrayList<>();
 
     /**

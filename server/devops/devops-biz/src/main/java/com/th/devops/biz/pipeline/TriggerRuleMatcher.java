@@ -27,6 +27,16 @@ public class TriggerRuleMatcher {
      * @param event         事件
      * @return 是否命中
      */
+    /**
+     * 是否配置了路径过滤，用于决定是否需要拉取 MR/Tag 变更文件
+     *
+     * @param triggerConfig 规则 JSON
+     * @return 是否有路径过滤
+     */
+    public boolean hasPathFilter(String triggerConfig) {
+        return parse(triggerConfig).stream().anyMatch(rule -> StrUtil.isNotBlank(rule.getPathFilter()));
+    }
+
     public boolean matches(String triggerConfig, WebhookEvent event) {
         List<TriggerRule> rules = parse(triggerConfig);
         if (rules.isEmpty()) {
