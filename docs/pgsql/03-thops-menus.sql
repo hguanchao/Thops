@@ -391,3 +391,19 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 9700000
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001062) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001063) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001064) ON CONFLICT (role_id, menu_id) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 规划项：测试管理
+-- ----------------------------------------------------------------------------
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000000062, 970000000000000000, '测试管理', 1, NULL, '/tests', NULL, 'thops:test:pageList', 1, 0, 1, 1, 11)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000001065, 970000000000000062, 'save', 2, NULL, NULL, NULL, 'thops:test:save', 1, 0, 1, 1, 1)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000001066, 970000000000000062, 'execute', 2, NULL, NULL, NULL, 'thops:test:execute', 1, 0, 1, 1, 2)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000000062) ON CONFLICT (role_id, menu_id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001065) ON CONFLICT (role_id, menu_id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001066) ON CONFLICT (role_id, menu_id) DO NOTHING;

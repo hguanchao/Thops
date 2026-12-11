@@ -1267,6 +1267,79 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_plugin_grant
 CREATE INDEX IF NOT EXISTS idx_dev_plugin_grant_project_id ON dev_plugin_grant (project_id);
 
 -- ----------------------------------------------------------------------------
+-- 规划项：测试管理（用例 + 执行记录）
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS dev_test_case (
+    id            bigint       NOT NULL,
+    app_id        bigint       NOT NULL,
+    code          varchar(64)  NOT NULL,
+    name          varchar(128) NOT NULL,
+    type          smallint     NOT NULL DEFAULT 1,
+    priority      smallint     NOT NULL DEFAULT 2,
+    pre_condition text,
+    steps         text,
+    expected      text,
+    status        smallint     NOT NULL DEFAULT 1,
+    create_user   bigint,
+    create_time   timestamp(0),
+    update_user   bigint,
+    update_time   timestamp(0),
+    is_deleted    smallint     NOT NULL DEFAULT 0,
+    CONSTRAINT pk_dev_test_case PRIMARY KEY (id)
+);
+COMMENT ON TABLE dev_test_case IS '测试用例表';
+COMMENT ON COLUMN dev_test_case.id IS '主键id';
+COMMENT ON COLUMN dev_test_case.app_id IS '应用id';
+COMMENT ON COLUMN dev_test_case.code IS '用例编码，应用内唯一';
+COMMENT ON COLUMN dev_test_case.name IS '用例名称';
+COMMENT ON COLUMN dev_test_case.type IS '用例类型 1=功能 2=接口 3=性能';
+COMMENT ON COLUMN dev_test_case.priority IS '优先级 1=高 2=中 3=低';
+COMMENT ON COLUMN dev_test_case.pre_condition IS '前置条件';
+COMMENT ON COLUMN dev_test_case.steps IS '测试步骤';
+COMMENT ON COLUMN dev_test_case.expected IS '预期结果';
+COMMENT ON COLUMN dev_test_case.status IS '状态 1=启用 0=停用';
+COMMENT ON COLUMN dev_test_case.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_test_case.create_time IS '创建时间';
+COMMENT ON COLUMN dev_test_case.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_test_case.update_time IS '更新时间';
+COMMENT ON COLUMN dev_test_case.is_deleted IS '是否删除 0=否 1=是';
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_test_case ON dev_test_case (app_id, code) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_test_case_app_status ON dev_test_case (app_id, status);
+
+CREATE TABLE IF NOT EXISTS dev_test_execution (
+    id           bigint       NOT NULL,
+    case_id      bigint       NOT NULL,
+    run_id       bigint,
+    result       smallint     NOT NULL,
+    actual       text,
+    executor     bigint,
+    executed_at  timestamp(0) NOT NULL,
+    duration     integer,
+    create_user  bigint,
+    create_time  timestamp(0),
+    update_user  bigint,
+    update_time  timestamp(0),
+    is_deleted   smallint     NOT NULL DEFAULT 0,
+    CONSTRAINT pk_dev_test_execution PRIMARY KEY (id)
+);
+COMMENT ON TABLE dev_test_execution IS '测试执行记录表';
+COMMENT ON COLUMN dev_test_execution.id IS '主键id';
+COMMENT ON COLUMN dev_test_execution.case_id IS '用例id';
+COMMENT ON COLUMN dev_test_execution.run_id IS '关联运行id，可空';
+COMMENT ON COLUMN dev_test_execution.result IS '执行结果 1=通过 2=失败 3=阻塞';
+COMMENT ON COLUMN dev_test_execution.actual IS '实际结果说明';
+COMMENT ON COLUMN dev_test_execution.executor IS '执行人用户id，可空表示系统';
+COMMENT ON COLUMN dev_test_execution.executed_at IS '执行时间';
+COMMENT ON COLUMN dev_test_execution.duration IS '执行耗时秒';
+COMMENT ON COLUMN dev_test_execution.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_test_execution.create_time IS '创建时间';
+COMMENT ON COLUMN dev_test_execution.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_test_execution.update_time IS '更新时间';
+COMMENT ON COLUMN dev_test_execution.is_deleted IS '是否删除 0=否 1=是';
+CREATE INDEX IF NOT EXISTS idx_dev_test_execution_case_time ON dev_test_execution (case_id, executed_at);
+CREATE INDEX IF NOT EXISTS idx_dev_test_execution_run ON dev_test_execution (run_id);
+
+-- ----------------------------------------------------------------------------
 -- 初始化默认项目（可按需调整）
 -- ----------------------------------------------------------------------------
 INSERT INTO dev_project (id, code, name, description, max_concurrency, max_artifact_mb)
