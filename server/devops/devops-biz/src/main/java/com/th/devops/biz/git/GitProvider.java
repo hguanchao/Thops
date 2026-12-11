@@ -67,6 +67,17 @@ public interface GitProvider {
     List<String> changedPaths(String repoUrl, String token, WebhookEvent event);
 
     /**
+     * 拉取代码 diff
+     *
+     * @param repoUrl 仓库地址
+     * @param token   AccessToken
+     * @param baseSha 基线 commit，可空表示用 head 的父提交
+     * @param headSha 目标 commit
+     * @return diff；无法获取时 files 为空
+     */
+    CodeDiff diff(String repoUrl, String token, String baseSha, String headSha);
+
+    /**
      * 验签
      *
      * @param secret  应用 webhook 密钥

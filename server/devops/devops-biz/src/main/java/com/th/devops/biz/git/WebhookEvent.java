@@ -25,6 +25,11 @@ public class WebhookEvent {
 
     private String commitSha;
 
+    /**
+     * 对比基线 commit
+     */
+    private String baseSha;
+
     private String commitMessage;
 
     private String author;

@@ -25,4 +25,7 @@ public class RunDetailVO extends RunVO {
 
     @Schema(description = "构建期门禁结果")
     private List<GateResultVO> gates;
+
+    @Schema(description = "预检审查")
+    private PrecheckReviewVO precheck;
 }

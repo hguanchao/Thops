@@ -57,9 +57,11 @@ import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.ProjectMapper;
 import com.th.devops.biz.mapper.RunMapper;
 import com.th.devops.biz.mapper.RunStageMapper;
+import com.th.devops.biz.mapper.PrecheckReviewMapper;
 import com.th.devops.biz.mapper.RunTaskMapper;
 import com.th.devops.biz.pipeline.QuotaManager;
 import com.th.devops.biz.pipeline.VariableResolver;
+import com.th.devops.biz.precheck.PrecheckService;
 import com.th.devops.biz.release.RunOrchestrator;
 import com.th.devops.biz.service.IEnvVariableService;
 import com.th.devops.biz.service.IPipelineService;
@@ -95,6 +97,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
 
     private final RunStageMapper runStageMapper;
     private final RunTaskMapper runTaskMapper;
+    private final PrecheckReviewMapper precheckReviewMapper;
     private final AppMapper appMapper;
     private final PipelineMapper pipelineMapper;
     private final ProjectMapper projectMapper;
@@ -107,6 +110,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
     private final IPipelineService pipelineService;
     private final IEnvVariableService envVariableService;
     private final VariableResolver variableResolver;
+    private final PrecheckService precheckService;
     private final QuotaManager quotaManager;
     private final RedissonClient redissonClient;
     private final RunOrchestrator orchestrator;
@@ -134,8 +138,8 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         }
         String branch = StrUtil.isBlank(body.getBranch()) ? app.getDefaultBranch() : body.getBranch();
         return createRun(app, pipeline, TriggerTypeEnum.MANUAL.getCode(), AuthUtil.getUserId(),
-                AuthUtil.getAccount(), branch, body.getEnvId(), body.getCommitSha(), null, null,
-                body.getVariables());
+                AuthUtil.getAccount(), branch, body.getEnvId(), body.getCommitSha(), body.getBaseSha(),
+                null, null, body.getVariables());
     }
 
     @Override
@@ -176,7 +180,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
             }
             return createRun(app, pipeline, event.getTriggerType(), null, event.getAuthor(),
                     event.getTag() != null ? event.getTag() : event.getBranch(), deployEnvId,
-                    event.getCommitSha(), event.getCommitMessage(), event.getDeliveryId(), null);
+                    event.getCommitSha(), event.getBaseSha(), event.getCommitMessage(), event.getDeliveryId(), null);
         } finally {
             releaseAfterCommit(lock);
         }
@@ -199,7 +203,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
     }
 
     private Long createRun(App app, Pipeline pipeline, Integer triggerType, Long triggerUser,
-                           String triggerAccount, String branch, Long envId, String commitSha,
+                           String triggerAccount, String branch, Long envId, String commitSha, String baseSha,
                            String commitMessage, String deliveryId, Map<String, String> runVariables) {
         IPipelineService.PipelineVersionDefinition versionDefinition =
                 pipelineService.getDefinition(pipeline.getId(), null);
@@ -224,6 +228,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         run.setTriggerUser(triggerUser);
         run.setTriggerAccount(triggerAccount);
         run.setCommitSha(commitSha);
+        run.setBaseSha(baseSha);
         run.setCommitMessage(commitMessage);
         run.setBranch(branch);
         run.setEnvId(effectiveEnvId);
@@ -364,6 +369,22 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
                         .eq(com.th.devops.api.entity.GateResult::getRunId, id)
                         .orderByAsc(com.th.devops.api.entity.GateResult::getCreateTime))
                 .stream().map(item -> BeanUtil.copy(item, com.th.devops.api.vo.GateResultVO.class)).toList());
+        var precheck = precheckReviewMapper.selectOne(Wrappers.<com.th.devops.api.entity.PrecheckReview>lambdaQuery()
+                .eq(com.th.devops.api.entity.PrecheckReview::getRunId, id).last("limit 1"));
+        if (precheck != null) {
+            var precheckVO = BeanUtil.copy(precheck, com.th.devops.api.vo.PrecheckReviewVO.class);
+            if (StrUtil.isNotBlank(precheck.getFindings())) {
+                try {
+                    precheckVO.setFindings(JsonUtil.toBean(precheck.getFindings(),
+                            new tools.jackson.core.type.TypeReference<java.util.List<
+                                    com.th.devops.api.vo.PrecheckReviewVO.Finding>>() {
+                            }));
+                } catch (Exception e) {
+                    precheckVO.setFindings(java.util.List.of());
+                }
+            }
+            vo.setPrecheck(precheckVO);
+        }
         return vo;
     }
 
@@ -491,6 +512,21 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
                 }
             }
             runTaskMapper.updateById(task);
+        }
+        if (StageStatusEnum.SUCCESS.getCode().equals(status)
+                && StageTypeEnum.PRECHECK.getCode().equals(stage.getStageType())) {
+            try {
+                var review = precheckService.review(run, stage);
+                if (!Integer.valueOf(1).equals(review.getStatus())) {
+                    stage.setStatus(StageStatusEnum.FAILED.getCode());
+                    stage.setErrorMsg("预检审查未通过：" + review.getSummary());
+                    runStageMapper.updateById(stage);
+                }
+            } catch (Exception e) {
+                stage.setStatus(StageStatusEnum.FAILED.getCode());
+                stage.setErrorMsg("预检审查异常：" + e.getMessage());
+                runStageMapper.updateById(stage);
+            }
         }
         orchestrator.onStageFinished(body.getRunId());
     }

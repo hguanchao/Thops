@@ -412,6 +412,7 @@ CREATE TABLE IF NOT EXISTS dev_run (
     trigger_user    bigint,
     trigger_account varchar(64),
     commit_sha      varchar(64),
+    base_sha        varchar(64),
     commit_message  varchar(1000),
     branch          varchar(128),
     env_id          bigint,
@@ -433,6 +434,7 @@ CREATE TABLE IF NOT EXISTS dev_run (
     CONSTRAINT pk_dev_run PRIMARY KEY (id)
 );
 ALTER TABLE dev_run ADD COLUMN IF NOT EXISTS variables jsonb;
+ALTER TABLE dev_run ADD COLUMN IF NOT EXISTS base_sha varchar(64);
 COMMENT ON TABLE dev_run IS '流水线运行表';
 COMMENT ON COLUMN dev_run.id IS '主键id';
 COMMENT ON COLUMN dev_run.app_id IS '应用id';
@@ -442,6 +444,7 @@ COMMENT ON COLUMN dev_run.trigger_type IS '触发方式 1=PUSH 2=MR 3=MANUAL 4=T
 COMMENT ON COLUMN dev_run.trigger_user IS '触发人用户id，自动触发为空';
 COMMENT ON COLUMN dev_run.trigger_account IS '触发人账号或代码提交人';
 COMMENT ON COLUMN dev_run.commit_sha IS '提交SHA';
+COMMENT ON COLUMN dev_run.base_sha IS '对比基线 commit SHA，用于预检代码 diff';
 COMMENT ON COLUMN dev_run.commit_message IS '提交信息';
 COMMENT ON COLUMN dev_run.branch IS '分支或 Tag 名';
 COMMENT ON COLUMN dev_run.env_id IS '发布环境id，可空';
@@ -1063,6 +1066,47 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_ai_analysis_run ON dev_ai_analysis (run
 CREATE INDEX IF NOT EXISTS idx_dev_ai_analysis_category ON dev_ai_analysis (category, create_time DESC);
 CREATE INDEX IF NOT EXISTS idx_dev_ai_analysis_status ON dev_ai_analysis (status);
 CREATE INDEX IF NOT EXISTS idx_dev_ai_analysis_feedback ON dev_ai_analysis (feedback);
+
+-- ----------------------------------------------------------------------------
+-- dev_precheck_review AI 预检审查
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS dev_precheck_review (
+    id            bigint        NOT NULL,
+    run_id        bigint        NOT NULL,
+    stage_key     varchar(64)   NOT NULL,
+    source        smallint      NOT NULL DEFAULT 1,
+    status        smallint      NOT NULL DEFAULT 1,
+    severity      varchar(16),
+    summary       varchar(2000),
+    findings      jsonb,
+    raw_response  text,
+    error_msg     varchar(2000),
+    create_user   bigint,
+    create_time   timestamp(0),
+    update_user   bigint,
+    update_time   timestamp(0),
+    is_deleted    smallint      NOT NULL DEFAULT 0,
+    CONSTRAINT pk_dev_precheck_review PRIMARY KEY (id)
+);
+COMMENT ON TABLE dev_precheck_review IS 'AI预检审查表';
+COMMENT ON COLUMN dev_precheck_review.id IS '主键id';
+COMMENT ON COLUMN dev_precheck_review.run_id IS '运行id';
+COMMENT ON COLUMN dev_precheck_review.stage_key IS '预检阶段标识';
+COMMENT ON COLUMN dev_precheck_review.source IS '审查来源 1=AI 2=内置兜底';
+COMMENT ON COLUMN dev_precheck_review.status IS '审查状态 1=通过 2=不通过 3=异常';
+COMMENT ON COLUMN dev_precheck_review.severity IS '风险等级 LOW/MEDIUM/HIGH';
+COMMENT ON COLUMN dev_precheck_review.summary IS '审查结论';
+COMMENT ON COLUMN dev_precheck_review.findings IS '审查发现 JSON 数组';
+COMMENT ON COLUMN dev_precheck_review.raw_response IS '模型原始响应';
+COMMENT ON COLUMN dev_precheck_review.error_msg IS '异常信息';
+COMMENT ON COLUMN dev_precheck_review.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_precheck_review.create_time IS '创建时间';
+COMMENT ON COLUMN dev_precheck_review.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_precheck_review.update_time IS '更新时间';
+COMMENT ON COLUMN dev_precheck_review.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_precheck_review_run_stage ON dev_precheck_review (run_id, stage_key) WHERE is_deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_dev_precheck_review_status ON dev_precheck_review (status, create_time DESC);
 
 -- ----------------------------------------------------------------------------
 -- dev_stat_daily 统计预聚合

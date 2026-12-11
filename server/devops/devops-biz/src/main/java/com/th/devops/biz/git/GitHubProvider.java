@@ -1,6 +1,7 @@
 package com.th.devops.biz.git;
 
 import com.th.common.core.utils.CryptoUtil;
+import com.th.common.core.utils.StrUtil;
 import com.th.devops.api.enums.RepoTypeEnum;
 import com.th.devops.api.enums.TriggerTypeEnum;
 import com.th.devops.api.vo.CommitVO;
@@ -94,6 +95,7 @@ public class GitHubProvider extends AbstractGitProvider {
                 branch = stripRef(text(root, "ref"));
                 event.setBranch(branch);
                 event.setCommitSha(text(root, "after"));
+                event.setBaseSha(text(root, "before"));
                 event.setCommitMessage(root.path("head_commit").path("message").isString()
                         ? root.path("head_commit").path("message").stringValue() : null);
                 event.setAuthor(nestedText(root, "sender", "login"));
@@ -104,6 +106,7 @@ public class GitHubProvider extends AbstractGitProvider {
                 JsonNode pr = root.path("pull_request");
                 event.setBranch(nestedText(pr, "head", "ref"));
                 event.setCommitSha(nestedText(pr, "head", "sha"));
+                event.setBaseSha(nestedText(pr, "base", "sha"));
                 event.setCommitMessage(text(pr, "title"));
                 event.setAuthor(nestedText(root, "sender", "login"));
                 event.setChangeNumber(pr.path("number").isNumber()
@@ -123,6 +126,28 @@ public class GitHubProvider extends AbstractGitProvider {
             }
         }
         return event;
+    }
+
+    @Override
+    public CodeDiff diff(String repoUrl, String token, String baseSha, String headSha) {
+        try {
+            GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+            String url = StrUtil.isNotBlank(baseSha)
+                    ? address.apiBase(1) + "/repos/" + address.repoPath() + "/compare/"
+                    + baseSha + "..." + headSha
+                    : address.apiBase(1) + "/repos/" + address.repoPath() + "/commits/" + headSha;
+            JsonNode node = getJson(url, headers(token));
+            List<CodeDiff.FileDiff> files = new ArrayList<>();
+            JsonNode list = node == null ? null : node.path("files");
+            if (list != null && list.isArray()) {
+                for (JsonNode item : list) {
+                    files.add(new CodeDiff.FileDiff(text(item, "filename"), text(item, "patch")));
+                }
+            }
+            return new CodeDiff(baseSha, headSha, files);
+        } catch (Exception e) {
+            return new CodeDiff(baseSha, headSha, List.of());
+        }
     }
 
     @Override

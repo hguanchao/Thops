@@ -2,6 +2,7 @@ package com.th.devops.biz.git;
 
 import com.th.common.core.utils.CryptoUtil;
 import com.th.common.core.utils.JsonUtil;
+import com.th.common.core.utils.StrUtil;
 import com.th.devops.api.enums.RepoTypeEnum;
 import com.th.devops.api.enums.TriggerTypeEnum;
 import com.th.devops.api.vo.CommitVO;
@@ -94,6 +95,7 @@ public class GitLabProvider extends AbstractGitProvider {
                 event.setTriggerType(TriggerTypeEnum.PUSH.getCode());
                 event.setBranch(stripRef(text(root, "ref")));
                 event.setCommitSha(text(root, "after"));
+                event.setBaseSha(text(root, "before"));
                 JsonNode commits = root.path("commits");
                 if (commits.isArray() && !commits.isEmpty()) {
                     JsonNode first = commits.get(0);
@@ -108,6 +110,7 @@ public class GitLabProvider extends AbstractGitProvider {
                 JsonNode attrs = root.path("object_attributes");
                 event.setBranch(text(attrs, "source_branch"));
                 event.setCommitSha(nestedText(attrs, "last_commit", "id"));
+                event.setBaseSha(nestedText(root, "diff_refs", "base_sha"));
                 event.setCommitMessage(text(attrs, "title"));
                 event.setAuthor(nestedText(root, "user", "username"));
                 event.setChangeNumber(attrs.path("iid").isNumber()
@@ -126,6 +129,30 @@ public class GitLabProvider extends AbstractGitProvider {
             }
         }
         return event;
+    }
+
+    @Override
+    public CodeDiff diff(String repoUrl, String token, String baseSha, String headSha) {
+        try {
+            GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+            String project = URLEncoder.encode(address.repoPath(), StandardCharsets.UTF_8);
+            String url = StrUtil.isNotBlank(baseSha)
+                    ? address.apiBase(3) + "/projects/" + project + "/repository/compare?from="
+                    + baseSha + "&to=" + headSha
+                    : address.apiBase(3) + "/projects/" + project + "/repository/commits/"
+                    + headSha + "/diff";
+            JsonNode node = getJson(url, headers(token));
+            List<CodeDiff.FileDiff> files = new ArrayList<>();
+            JsonNode list = node == null ? null : node.isArray() ? node : node.path("diffs");
+            if (list != null && list.isArray()) {
+                for (JsonNode item : list) {
+                    files.add(new CodeDiff.FileDiff(text(item, "new_path"), text(item, "diff")));
+                }
+            }
+            return new CodeDiff(baseSha, headSha, files);
+        } catch (Exception e) {
+            return new CodeDiff(baseSha, headSha, List.of());
+        }
     }
 
     @Override

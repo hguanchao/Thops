@@ -258,11 +258,24 @@ export interface AiAnalysisVO {
   createTime?: string;
 }
 
+export interface PrecheckReviewVO {
+  id: ID;
+  runId: ID;
+  stageKey: string;
+  source: number;
+  status: number;
+  severity?: string;
+  summary?: string;
+  findings: Array<{ file?: string; issue?: string; suggestion?: string }>;
+  createTime?: string;
+}
+
 export interface RunDetailVO extends RunVO {
   stages: RunStageVO[];
   artifact?: ArtifactVO;
   aiAnalysis?: AiAnalysisVO;
   gates: GateResultVO[];
+  precheck?: PrecheckReviewVO;
 }
 
 export interface RunTaskLogVO {

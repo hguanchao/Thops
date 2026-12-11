@@ -15,6 +15,7 @@ import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.RunMapper;
 import com.th.devops.biz.mapper.RunStageMapper;
 import com.th.devops.biz.mapper.RunTaskMapper;
+import com.th.devops.biz.precheck.PrecheckService;
 import com.th.devops.biz.release.RunOrchestrator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +42,7 @@ public class RunReconcileJob {
     private final PipelineMapper pipelineMapper;
     private final JenkinsClient jenkinsClient;
     private final RunOrchestrator orchestrator;
+    private final PrecheckService precheckService;
 
     /**
      * 每 60 秒收敛一次长时间运行中的 Jenkins 阶段
@@ -105,6 +107,20 @@ public class RunReconcileJob {
             runStageMapper.updateById(stage);
             finishTasks(stage, success ? StageStatusEnum.SUCCESS : StageStatusEnum.FAILED,
                     success ? 0 : 1, success ? null : "Jenkins 构建结果：" + result);
+            if (success && Integer.valueOf(1).equals(stage.getStageType())) {
+                try {
+                    var review = precheckService.review(run, stage);
+                    if (!Integer.valueOf(1).equals(review.getStatus())) {
+                        stage.setStatus(StageStatusEnum.FAILED.getCode());
+                        stage.setErrorMsg("预检审查未通过：" + review.getSummary());
+                        runStageMapper.updateById(stage);
+                    }
+                } catch (Exception e) {
+                    stage.setStatus(StageStatusEnum.FAILED.getCode());
+                    stage.setErrorMsg("预检审查异常：" + e.getMessage());
+                    runStageMapper.updateById(stage);
+                }
+            }
             orchestrator.onStageFinished(run.getId());
             return;
         }

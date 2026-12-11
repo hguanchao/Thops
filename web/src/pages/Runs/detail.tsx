@@ -166,6 +166,45 @@ export default function RunDetailPage() {
         </Card>
       )}
 
+      {detail?.precheck && (
+        <Card
+          size="small"
+          title="预检审查"
+          style={{ marginBottom: 16 }}
+          extra={
+            <Space>
+              <Tag color={detail.precheck.source === 1 ? "blue" : "default"}>
+                {detail.precheck.source === 1 ? "AI" : "内置兜底"}
+              </Tag>
+              <Tag color={detail.precheck.status === 1 ? "success" : "error"}>
+                {detail.precheck.status === 1 ? "通过" : "未通过"}
+              </Tag>
+              {detail.precheck.severity && <Tag>{detail.precheck.severity}</Tag>}
+            </Space>
+          }
+        >
+          <Alert
+            type={detail.precheck.status === 1 ? "success" : "error"}
+            message={detail.precheck.summary ?? "-"}
+            showIcon
+            style={{ marginBottom: detail.precheck.findings.length > 0 ? 12 : 0 }}
+          />
+          {detail.precheck.findings.length > 0 && (
+            <Table
+              size="small"
+              rowKey={(row) => `${row.file}-${row.issue}`}
+              pagination={false}
+              dataSource={detail.precheck.findings}
+              columns={[
+                { title: "位置", dataIndex: "file", width: 180 },
+                { title: "问题", dataIndex: "issue" },
+                { title: "建议", dataIndex: "suggestion" },
+              ]}
+            />
+          )}
+        </Card>
+      )}
+
       <div className="run-layout">
         <Card size="small" title="阶段时间线" className="run-stages">
           {!detail?.stages?.length ? (

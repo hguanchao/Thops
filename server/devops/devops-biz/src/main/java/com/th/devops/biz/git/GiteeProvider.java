@@ -2,6 +2,7 @@ package com.th.devops.biz.git;
 
 import com.th.common.core.utils.CryptoUtil;
 import com.th.common.core.utils.JsonUtil;
+import com.th.common.core.utils.StrUtil;
 import com.th.devops.api.enums.RepoTypeEnum;
 import com.th.devops.api.enums.TriggerTypeEnum;
 import com.th.devops.api.vo.CommitVO;
@@ -98,6 +99,7 @@ public class GiteeProvider extends AbstractGitProvider {
                 event.setTriggerType(TriggerTypeEnum.PUSH.getCode());
                 event.setBranch(stripRef(text(root, "ref")));
                 event.setCommitSha(text(root, "after"));
+                event.setBaseSha(text(root, "before"));
                 event.setCommitMessage(nestedText(root, "head_commit", "message"));
                 event.setAuthor(nestedText(root, "sender", "login"));
                 collectPaths(root, event.getChangedPaths());
@@ -107,6 +109,7 @@ public class GiteeProvider extends AbstractGitProvider {
                 JsonNode attrs = root.path("object_attributes");
                 event.setBranch(text(attrs, "source_branch"));
                 event.setCommitSha(text(attrs, "sha"));
+                event.setBaseSha(text(root.path("pull_request").path("base"), "sha"));
                 event.setCommitMessage(text(attrs, "title"));
                 event.setAuthor(nestedText(root, "user", "login"));
                 event.setChangeNumber(root.path("number").isNumber()
@@ -127,6 +130,33 @@ public class GiteeProvider extends AbstractGitProvider {
             }
         }
         return event;
+    }
+
+    @Override
+    public CodeDiff diff(String repoUrl, String token, String baseSha, String headSha) {
+        try {
+            GitRepoAddress address = GitRepoAddress.parse(repoUrl);
+            String url = StrUtil.isNotBlank(baseSha)
+                    ? address.apiBase(2) + "/repos/" + address.repoPath() + "/compare/"
+                    + baseSha + "..." + headSha
+                    : address.apiBase(2) + "/repos/" + address.repoPath() + "/commits/" + headSha;
+            url = url + (url.contains("?") ? "&" : "?") + tokenQuery(token);
+            JsonNode node = getJson(url, headers(token));
+            List<CodeDiff.FileDiff> files = new ArrayList<>();
+            JsonNode list = node == null ? null : node.path("files");
+            if (list != null && list.isArray()) {
+                for (JsonNode item : list) {
+                    String path = text(item, "filename");
+                    if (path == null) {
+                        path = text(item, "new_path");
+                    }
+                    files.add(new CodeDiff.FileDiff(path, text(item, "patch")));
+                }
+            }
+            return new CodeDiff(baseSha, headSha, files);
+        } catch (Exception e) {
+            return new CodeDiff(baseSha, headSha, List.of());
+        }
     }
 
     @Override

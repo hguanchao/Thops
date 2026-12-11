@@ -534,6 +534,9 @@ export default function AppDetailPage() {
               options={branches.map((item) => ({ value: item, label: item }))}
             />
           </Form.Item>
+          <Form.Item name="baseSha" label="对比基线SHA（可选）" extra="用于预检 AI 代码 diff 审查">
+            <Input placeholder="留空自动使用父提交" />
+          </Form.Item>
           <Form.Item name="envId" label="环境（含部署阶段时选择）">
             <Select
               allowClear

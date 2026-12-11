@@ -29,6 +29,9 @@ public class RunStartDTO {
     @Schema(description = "提交SHA，可选")
     private String commitSha;
 
+    @Schema(description = "对比基线SHA，用于预检代码diff，可选")
+    private String baseSha;
+
     @Schema(description = "运行级变量，优先级最高")
     private Map<String, String> variables;
 }
