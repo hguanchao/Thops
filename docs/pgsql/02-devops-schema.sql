@@ -1164,6 +1164,10 @@ CREATE TABLE IF NOT EXISTS dev_plugin (
     official    smallint     NOT NULL DEFAULT 1,
     status      smallint     NOT NULL DEFAULT 1,
     description varchar(500),
+    category    varchar(32)  NOT NULL DEFAULT 'OTHER',
+    stage_types varchar(64)  NOT NULL DEFAULT '1,2,3,4,5,6',
+    rating      numeric(2,1) NOT NULL DEFAULT 5.0,
+    usage_count bigint       NOT NULL DEFAULT 0,
     create_user bigint,
     create_time timestamp(0),
     update_user bigint,
@@ -1184,9 +1188,19 @@ COMMENT ON COLUMN dev_plugin.create_time IS '创建时间';
 COMMENT ON COLUMN dev_plugin.update_user IS '更新人用户id';
 COMMENT ON COLUMN dev_plugin.update_time IS '更新时间';
 COMMENT ON COLUMN dev_plugin.is_deleted IS '是否删除 0=否 1=是';
+-- 存量库兼容：二期市场浏览字段
+ALTER TABLE dev_plugin ADD COLUMN IF NOT EXISTS category varchar(32) NOT NULL DEFAULT 'OTHER';
+ALTER TABLE dev_plugin ADD COLUMN IF NOT EXISTS stage_types varchar(64) NOT NULL DEFAULT '1,2,3,4,5,6';
+ALTER TABLE dev_plugin ADD COLUMN IF NOT EXISTS rating numeric(2,1) NOT NULL DEFAULT 5.0;
+ALTER TABLE dev_plugin ADD COLUMN IF NOT EXISTS usage_count bigint NOT NULL DEFAULT 0;
+COMMENT ON COLUMN dev_plugin.category IS '插件分类';
+COMMENT ON COLUMN dev_plugin.stage_types IS '适用阶段类型编码，逗号分隔';
+COMMENT ON COLUMN dev_plugin.rating IS '市场评分，默认 5.0';
+COMMENT ON COLUMN dev_plugin.usage_count IS '使用量，按流水线任务引用次数累计';
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_dev_plugin_code ON dev_plugin (code) WHERE is_deleted = 0;
 CREATE INDEX IF NOT EXISTS idx_dev_plugin_official_status ON dev_plugin (official, status);
+CREATE INDEX IF NOT EXISTS idx_dev_plugin_category_status ON dev_plugin (category, status);
 
 CREATE TABLE IF NOT EXISTS dev_plugin_version (
     id           bigint       NOT NULL,

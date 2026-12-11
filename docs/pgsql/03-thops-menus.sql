@@ -365,3 +365,29 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 9700000
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001058) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001059) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001060) ON CONFLICT (role_id, menu_id) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
+-- 二期 M12 任务市场
+-- ----------------------------------------------------------------------------
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000000061, 970000000000000000, '任务市场', 1, NULL, '/market', NULL, 'thops:plugin:pageList', 1, 0, 1, 1, 10)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000001061, 970000000000000061, 'save', 2, NULL, NULL, NULL, 'thops:plugin:save', 1, 0, 1, 1, 1)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000001062, 970000000000000061, 'rate', 2, NULL, NULL, NULL, 'thops:plugin:rate', 1, 0, 1, 1, 2)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000001063, 970000000000000061, 'grant', 2, NULL, NULL, NULL, 'thops:plugin:grant', 1, 0, 1, 1, 3)
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
+VALUES (970000000000001064, 970000000000000061, 'publish', 2, NULL, NULL, NULL, 'thops:plugin:publish', 1, 0, 1, 1, 4)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000000061) ON CONFLICT (role_id, menu_id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001061) ON CONFLICT (role_id, menu_id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001062) ON CONFLICT (role_id, menu_id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001063) ON CONFLICT (role_id, menu_id) DO NOTHING;
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001064) ON CONFLICT (role_id, menu_id) DO NOTHING;
