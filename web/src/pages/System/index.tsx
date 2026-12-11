@@ -3,6 +3,7 @@ import { Alert, Card, Table, Tabs, Tag } from "antd";
 import { pageList } from "@/api/system";
 import { notifyError } from "@/api/request";
 import type { PageResult } from "@/types/common";
+import BasicDataTabs from "./basic";
 
 interface UserRow {
   id: string;
@@ -94,6 +95,8 @@ export default function SystemPage() {
           },
         ]}
       />
+
+      <BasicDataTabs />
 
       <Card size="small" title="菜单与权限码" style={{ marginTop: 16 }}>
         <p style={{ color: "var(--th-text-muted)", margin: 0 }}>
