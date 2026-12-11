@@ -211,6 +211,23 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
     }
 
     @Override
+    public Integer rollbackToVersion(Long pipelineId, Integer version) {
+        Pipeline pipeline = requirePipeline(pipelineId);
+        PipelineVersion source = getVersion(pipelineId, version);
+        int next = (pipeline.getCurrentVersion() == null ? 0 : pipeline.getCurrentVersion()) + 1;
+        PipelineVersion target = new PipelineVersion();
+        target.setPipelineId(pipelineId);
+        target.setVersion(next);
+        target.setDefinition(source.getDefinition());
+        target.setLocked(0);
+        target.setRemark("回滚自 v" + version);
+        pipelineVersionMapper.insert(target);
+        lambdaUpdate().eq(Pipeline::getId, pipelineId).set(Pipeline::getCurrentVersion, next).update();
+        eventPublisher.publishEvent(new PipelineSavedEvent(pipelineId, pipeline.getAppId()));
+        return next;
+    }
+
+    @Override
     public boolean lock(Long pipelineId, Integer version, Integer locked) {
         PipelineVersion versionEntity = getVersion(pipelineId, version);
         versionEntity.setLocked(locked == null || locked == 1 ? 1 : 0);

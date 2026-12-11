@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag } from "antd";
-import { GitCompare, Lock, Pencil, Plus, Star, Trash2, Unlock } from "lucide-react";
+import { GitCompare, Lock, Pencil, Plus, RotateCcw, Star, Trash2, Unlock } from "lucide-react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   compareVersions,
@@ -10,6 +10,7 @@ import {
   pagePipelines,
   pipelineDetail,
   pipelineVersions,
+  rollbackVersion,
   savePipeline,
   setMainPipeline,
 } from "@/api/devops";
@@ -194,6 +195,18 @@ export default function PipelinesPage() {
     }
   };
 
+  const rollbackTo = async (version: PipelineVersionVO) => {
+    if (!versionPipeline) return;
+    try {
+      const next = await rollbackVersion(versionPipeline.id, version.version);
+      message.success(`已回滚为 v${next}（保留版本链）`);
+      setVersions(await pipelineVersions(versionPipeline.id));
+      await load();
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
   const toggleLock = async (version: PipelineVersionVO) => {
     if (!versionPipeline) return;
     try {
@@ -342,14 +355,19 @@ export default function PipelinesPage() {
             },
             {
               title: "操作",
-              width: 80,
+              width: 120,
               render: (_, row) => (
-                <Button
-                  size="small"
-                  type="text"
-                  icon={row.locked === 1 ? <Unlock size={14} /> : <Lock size={14} />}
-                  onClick={() => void toggleLock(row)}
-                />
+                <Space>
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={row.locked === 1 ? <Unlock size={14} /> : <Lock size={14} />}
+                    onClick={() => void toggleLock(row)}
+                  />
+                  <Popconfirm title={`回滚到 v${row.version}？将生成新版本`} onConfirm={() => void rollbackTo(row)}>
+                    <Button size="small" type="text" icon={<RotateCcw size={14} />} />
+                  </Popconfirm>
+                </Space>
               ),
             },
           ]}

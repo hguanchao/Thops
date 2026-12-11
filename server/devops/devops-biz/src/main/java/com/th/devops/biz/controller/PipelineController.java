@@ -106,6 +106,14 @@ public class PipelineController {
         return R.data(service.versionCompare(pipelineId, left, right));
     }
 
+    @PostMapping("/version/rollback")
+    @PreAuthorize("thops:pipeline:save")
+    @AuditLog(action = "rollback", target = "pipelineVersion")
+    @Operation(summary = "流水线-回滚到历史版本")
+    public R<Integer> versionRollback(@RequestParam Long pipelineId, @RequestParam Integer version) {
+        return R.data(service.rollbackToVersion(pipelineId, version));
+    }
+
     @PostMapping("/version/lock")
     @PreAuthorize("thops:pipeline:lock")
     @AuditLog(action = "lock", target = "pipelineVersion")

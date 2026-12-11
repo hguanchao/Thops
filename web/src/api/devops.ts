@@ -168,6 +168,10 @@ export function compareVersions(pipelineId: string, left: number, right: number)
   return get(`${BASE}/pipeline/version/compare`, { pipelineId, left, right });
 }
 
+export function rollbackVersion(pipelineId: string, version: number): Promise<number> {
+  return post(`${BASE}/pipeline/version/rollback`, undefined, { pipelineId, version });
+}
+
 export function lockVersion(pipelineId: string, version: number, locked: number): Promise<string> {
   return post(`${BASE}/pipeline/version/lock`, undefined, { pipelineId, version, locked });
 }

@@ -87,6 +87,15 @@ public interface IPipelineService extends IService<Pipeline> {
     VersionCompareVO versionCompare(Long pipelineId, Integer left, Integer right);
 
     /**
+     * 回滚到历史版本（以新版本落库，保留版本链）
+     *
+     * @param pipelineId 流水线id
+     * @param version    目标版本
+     * @return 新版本号
+     */
+    Integer rollbackToVersion(Long pipelineId, Integer version);
+
+    /**
      * 锁定/解锁版本
      *
      * @param pipelineId 流水线id
