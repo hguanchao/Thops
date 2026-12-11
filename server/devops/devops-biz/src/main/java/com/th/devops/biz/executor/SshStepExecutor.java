@@ -155,6 +155,13 @@ public class SshStepExecutor implements StepExecutor {
         if (context.getStrategy() != null) {
             builder.append("export THOPS_STRATEGY=").append(context.getStrategy()).append('\n');
         }
+        if (Integer.valueOf(4).equals(context.getStrategy())) {
+            // 灰度批次由部署参数 canaryBatch 提供，供远程脚本分批放量
+            Object batch = context.getDeployParams().get("canaryBatch");
+            if (batch != null) {
+                builder.append("export THOPS_DEPLOY_BATCH=").append(quote(String.valueOf(batch))).append('\n');
+            }
+        }
         for (Map.Entry<String, String> entry : context.getEnvVars().entrySet()) {
             if (validEnvKey(entry.getKey())) {
                 builder.append("export ").append(entry.getKey()).append('=')

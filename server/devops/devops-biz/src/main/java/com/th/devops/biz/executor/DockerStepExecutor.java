@@ -71,8 +71,19 @@ public class DockerStepExecutor implements StepExecutor {
                 runCommand.add(entry.getKey() + "=" + entry.getValue());
             }
         }
+        Integer strategy = context.getStrategy();
+        if (Integer.valueOf(4).equals(strategy)) {
+            // 灰度策略：保持容器名不变，注入灰度批次标识供部署脚本识别
+            context.log("[Docker] 灰度策略：本批次发布 " + container);
+            runCommand.add("-e");
+            runCommand.add("THOPS_DEPLOY_BATCH=" + str(extra.get("canaryBatch")));
+        }
         runCommand.add(image);
-        if (Integer.valueOf(2).equals(context.getStrategy())) {
+        if (Integer.valueOf(3).equals(strategy)) {
+            // 蓝绿策略：新版本以 -green 后缀并行启动，旧容器保留作为 blue 回滚点
+            return deployBlueGreen(context, env, log, container, runCommand);
+        }
+        if (Integer.valueOf(2).equals(strategy)) {
             // 重启策略：直接删除旧容器后启动新容器
             context.log("[Docker] 重启策略：删除旧容器 " + container);
             run(context, List.of("docker", "rm", "-f", container), env, log);
@@ -96,6 +107,31 @@ public class DockerStepExecutor implements StepExecutor {
         if (backupReady) {
             run(context, List.of("docker", "rm", "-f", backup), env, log);
         }
+        return runResult;
+    }
+
+    /**
+     * 蓝绿部署：旧实例重命名为 blue 保留，新版本以原服务名启动作为 green，
+     * 失败时切回 blue；成功时保留 blue 供回滚（不删除）。
+     */
+    private StepResult deployBlueGreen(StepContext context, Map<String, String> env, StringBuilder log,
+                                       String container, List<String> runCommand) {
+        String blue = container + "-blue-" + (context.getReleaseId() != null
+                ? context.getReleaseId() : context.getRunId());
+        context.log("[Docker] 蓝绿策略：切换 " + container + " → " + blue + "（blue 保留回滚点）");
+        run(context, List.of("docker", "stop", container), env, log);
+        boolean blueReady = run(context, List.of("docker", "rename", container, blue), env, log).isSuccess();
+        StepResult runResult = run(context, runCommand, env, log);
+        if (!runResult.isSuccess()) {
+            run(context, List.of("docker", "rm", "-f", container), env, log);
+            if (blueReady) {
+                context.log("[Docker] 新版本启动失败，切回 blue " + blue);
+                run(context, List.of("docker", "rename", blue, container), env, log);
+                run(context, List.of("docker", "start", container), env, log);
+            }
+            return runResult;
+        }
+        context.log("[Docker] 蓝绿切换完成，blue 实例 " + blue + " 保留，可通过回滚切回");
         return runResult;
     }
 

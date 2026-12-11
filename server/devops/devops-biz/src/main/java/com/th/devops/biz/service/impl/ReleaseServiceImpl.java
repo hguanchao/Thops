@@ -29,6 +29,7 @@ import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.GateMetricEnum;
 import com.th.devops.api.enums.NotifyEventEnum;
 import com.th.devops.api.enums.ReleaseStatusEnum;
+import com.th.devops.api.enums.ReleaseStrategyEnum;
 import com.th.devops.api.enums.ReleaseTypeEnum;
 import com.th.devops.api.enums.StageStatusEnum;
 import com.th.devops.api.vo.ApprovalVO;
@@ -131,7 +132,11 @@ public class ReleaseServiceImpl implements IReleaseService {
         release.setArtifactId(artifact.getId());
         release.setType(ReleaseTypeEnum.RELEASE.getCode());
         release.setStatus(ReleaseStatusEnum.APPROVED.getCode());
-        release.setStrategy(body.getStrategy() == null ? 1 : body.getStrategy());
+        Integer strategy = body.getStrategy() == null ? ReleaseStrategyEnum.ROLLING.getCode() : body.getStrategy();
+        if (ReleaseStrategyEnum.of(strategy) == null) {
+            throw new ServiceException("发布策略不合法");
+        }
+        release.setStrategy(strategy);
         release.setChangeDesc(body.getChangeDesc());
         release.setOperator(AuthUtil.getUserId());
         release.setDeployParams(appEnv.getDeployParams());

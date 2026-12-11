@@ -10,7 +10,9 @@ import lombok.Getter;
 @AllArgsConstructor
 public enum ReleaseStrategyEnum implements CodeDesc {
     ROLLING(1, "滚动"),
-    RESTART(2, "重启");
+    RESTART(2, "重启"),
+    BLUE_GREEN(3, "蓝绿"),
+    CANARY(4, "灰度");
 
     private final Integer code;
     private final String desc;

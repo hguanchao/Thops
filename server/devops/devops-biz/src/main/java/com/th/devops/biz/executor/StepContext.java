@@ -75,7 +75,7 @@ public class StepContext {
     private Integer continueOnError;
 
     /**
-     * 发布策略 1=滚动 2=重启
+     * 发布策略 1=滚动 2=重启 3=蓝绿 4=灰度
      */
     private Integer strategy;
 
