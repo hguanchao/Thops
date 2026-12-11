@@ -6,12 +6,15 @@ import { authStorage, tokenStorage } from "@/utils/storage";
 export class ApiError extends Error {
   readonly code?: number;
   readonly status?: number;
+  /** 业务错误也可能带数据（如 40006 会返回已创建的发布单id） */
+  readonly data?: unknown;
 
-  constructor(text: string, code?: number, status?: number) {
+  constructor(text: string, code?: number, status?: number, data?: unknown) {
     super(text);
     this.name = "ApiError";
     this.code = code;
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -46,13 +49,15 @@ client.interceptors.response.use(
       return Promise.reject(new ApiError("登录已过期，请重新登录", 401, 401));
     }
     const text = error.response?.data?.msg ?? error.message ?? "请求失败";
-    return Promise.reject(new ApiError(text, error.response?.data?.code, error.response?.status));
+    return Promise.reject(
+      new ApiError(text, error.response?.data?.code, error.response?.status, error.response?.data?.data),
+    );
   },
 );
 
 function unwrap<T>(payload: ApiResponse<T>): T {
   if (payload.code !== SUCCESS) {
-    throw new ApiError(payload.msg, payload.code);
+    throw new ApiError(payload.msg, payload.code, undefined, payload.data);
   }
   return payload.data;
 }
@@ -70,6 +75,12 @@ export async function post<T>(
 ): Promise<T> {
   const response = await client.post<ApiResponse<T>>(url, data ?? {}, { params, ...config });
   return unwrap(response.data);
+}
+
+/** 下载文件：后端直接写二进制流 */
+export async function download(url: string, data?: unknown): Promise<Blob> {
+  const response = await client.post(url, data ?? {}, { responseType: "blob" });
+  return response.data as Blob;
 }
 
 /** 统一兜底提示：业务代码只处理成功分支 */

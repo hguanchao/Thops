@@ -1,101 +1,504 @@
-import { useCallback, type CSSProperties } from "react";
-import { Button, Space, Tag } from "antd";
-import { Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  App,
+  Button,
+  Card,
+  Divider,
+  Empty,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Space,
+  Switch,
+  Tag,
+  Tooltip,
+} from "antd";
+import { ArrowLeft, CheckCircle2, Code2, Plus, Save, Settings2, Trash2 } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
 import {
   addEdge,
   Background,
   Controls,
-  MarkerType,
   MiniMap,
   ReactFlow,
   useEdgesState,
   useNodesState,
   type Connection,
   type Edge,
-  type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { listEnvs, pipelineDetail, pipelinePlugins, previewPipeline, savePipeline } from "@/api/devops";
+import { notifyError } from "@/api/request";
+import { EXECUTOR_TYPE, STAGE_TYPE } from "@/constants/devops";
+import { EDGE_STYLE, NODE_STYLE, toDefinition, toEdges, toNodes, type StageNode } from "@/features/pipeline/canvasLayout";
+import { validateDefinition } from "@/features/pipeline/validation";
+import { usePermission } from "@/hooks/usePermission";
+import type {
+  EnvVO,
+  PipelineDefinition,
+  PipelineDetailVO,
+  PluginVO,
+  StageDef,
+  TaskDef,
+  TriggerRule,
+  VariableDef,
+} from "@/types/devops";
 
-const NODE_STYLE: CSSProperties = {
-  width: 176,
-  padding: "10px 12px",
-  border: "1px solid var(--th-brand)",
-  borderRadius: 8,
-  background: "var(--th-brand-weak)",
-  fontSize: 13,
+const DEFAULT_TASKS: Record<number, TaskDef> = {
+  1: { key: "t1", plugin: "git-checkout", with: {}, timeout: 300, continueOnFail: false },
+  2: { key: "t1", plugin: "maven-build", with: { goal: "clean package -DskipTests" }, timeout: 1200, continueOnFail: false },
+  3: { key: "t1", plugin: "maven-build", with: { goal: "test" }, timeout: 1200, continueOnFail: false },
+  4: {
+    key: "t1",
+    plugin: "coverage-check",
+    with: { minLine: 80, reportPath: "target/site/jacoco/jacoco.xml" },
+    timeout: 300,
+    continueOnFail: false,
+  },
+  5: { key: "t1", plugin: "image-push", with: { image: "" }, timeout: 900, continueOnFail: false },
+  6: { key: "t1", plugin: "k8s-deploy", with: { workload: "", container: "app" }, timeout: 600, continueOnFail: false },
+  7: { key: "t1", plugin: "http-check", with: { url: "", expectStatus: 200 }, timeout: 300, continueOnFail: false },
+  9: { key: "t1", plugin: "shell", with: { script: "echo hello" }, timeout: 300, continueOnFail: false },
 };
 
-const INITIAL_NODES: Node[] = [
-  { id: "start", position: { x: 20, y: 120 }, data: { label: "触发：push / MR / 手动" }, type: "input", style: NODE_STYLE },
-  { id: "build", position: { x: 260, y: 120 }, data: { label: "构建 · mvn package" }, style: NODE_STYLE },
-  { id: "image", position: { x: 500, y: 40 }, data: { label: "镜像 · 推送 Harbor" }, style: NODE_STYLE },
-  { id: "smoke", position: { x: 500, y: 210 }, data: { label: "冒烟 · 回归用例" }, style: NODE_STYLE },
-  { id: "deploy", position: { x: 740, y: 120 }, data: { label: "部署 · kubectl rollout" }, type: "output", style: NODE_STYLE },
-];
-
-const EDGE_STYLE = { markerEnd: { type: MarkerType.ArrowClosed } };
-
-const INITIAL_EDGES: Edge[] = [
-  { id: "e1", source: "start", target: "build", animated: true, ...EDGE_STYLE },
-  { id: "e2", source: "build", target: "image", animated: true, ...EDGE_STYLE },
-  { id: "e3", source: "build", target: "smoke", animated: true, ...EDGE_STYLE },
-  { id: "e4", source: "image", target: "deploy", animated: true, ...EDGE_STYLE },
-  { id: "e5", source: "smoke", target: "deploy", animated: true, ...EDGE_STYLE },
-];
-
 export default function PipelineDesignPage() {
-  const [nodes, setNodes, onNodesChange] = useNodesState(INITIAL_NODES);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(INITIAL_EDGES);
+  const { id = "" } = useParams();
+  const { message } = App.useApp();
+  const { can } = usePermission();
+  const [pipeline, setPipeline] = useState<PipelineDetailVO>();
+  const [plugins, setPlugins] = useState<PluginVO[]>([]);
+  const [envs, setEnvs] = useState<EnvVO[]>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<StageNode>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [variables, setVariables] = useState<VariableDef[]>([]);
+  const [triggers, setTriggers] = useState<TriggerRule[]>([]);
+  const [variablesOpen, setVariablesOpen] = useState(false);
+  const [triggersOpen, setTriggersOpen] = useState(false);
+  const [variablesText, setVariablesText] = useState("[]");
+  const [triggersText, setTriggersText] = useState("[]");
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!id) return;
+    try {
+      const detail = await pipelineDetail(id);
+      setPipeline(detail);
+      setVariables(detail.definition?.variables ?? []);
+      setTriggers(detail.triggers ?? []);
+      setVariablesText(JSON.stringify(detail.definition?.variables ?? [], null, 2));
+      setTriggersText(JSON.stringify(detail.triggers ?? [], null, 2));
+      setNodes(toNodes(detail.definition ?? { version: 1, variables: [], stages: [] }, STAGE_TYPE));
+      setEdges(toEdges(detail.definition ?? { version: 1, variables: [], stages: [] }));
+    } catch (error) {
+      notifyError(error);
+    }
+  }, [id, setEdges, setNodes]);
+
+  useEffect(() => {
+    void load();
+    void pipelinePlugins().then(setPlugins).catch(() => setPlugins([]));
+    void listEnvs().then(setEnvs).catch(() => setEnvs([]));
+  }, [load]);
+
+  const selectedNode = nodes.find((node) => node.id === selectedId);
+  const selectedStage = selectedNode?.data.stage;
+
+  const pluginOptions = useMemo(
+    () =>
+      plugins
+        .filter((plugin) => !selectedStage || plugin.stageTypes.includes(selectedStage.type))
+        .map((plugin) => ({ value: plugin.code, label: `${plugin.name}（${plugin.code}）` })),
+    [plugins, selectedStage],
+  );
+
+  const updateStage = (patch: Partial<StageDef>) => {
+    if (!selectedId) return;
+    setNodes((current) =>
+      current.map((node) =>
+        node.id === selectedId
+          ? {
+              ...node,
+              data: {
+                ...node.data,
+                stage: { ...node.data.stage, ...patch },
+                label: `${STAGE_TYPE[patch.type ?? node.data.stage.type] ?? ""} · ${patch.name ?? node.data.stage.name}`,
+              },
+            }
+          : node,
+      ),
+    );
+  };
+
+  const updateTasks = (tasks: TaskDef[]) => updateStage({ tasks });
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      setEdges((current) => addEdge({ ...connection, animated: true, ...EDGE_STYLE }, current));
+      if (!connection.source || !connection.target || connection.source === connection.target) {
+        return;
+      }
+      const exists = edges.some((edge) => edge.source === connection.source && edge.target === connection.target);
+      if (exists) {
+        return;
+      }
+      setEdges((current) => addEdge({ ...connection, ...EDGE_STYLE }, current));
     },
-    [setEdges],
+    [edges, setEdges],
   );
 
   const addStage = () => {
-    const index = nodes.length + 1;
+    const key = `stage-${Date.now().toString(36)}`;
+    const stage: StageDef = {
+      key,
+      name: "新阶段",
+      type: 9,
+      executor: 1,
+      dependsOn: [],
+      continueOnFail: false,
+      tasks: [{ ...DEFAULT_TASKS[9] }],
+      position: { x: 120, y: 80 + nodes.length * 110 },
+    };
     setNodes((current) => [
       ...current,
       {
-        id: `stage-${index}`,
-        position: { x: 260 + (index % 3) * 240, y: 320 + Math.floor(index / 3) * 110 },
-        data: { label: `新阶段 ${index}` },
+        id: key,
+        position: stage.position!,
+        data: { label: `${STAGE_TYPE[9]} · ${stage.name}`, stage },
         style: NODE_STYLE,
       },
     ]);
+    setSelectedId(key);
+  };
+
+  const removeStage = () => {
+    if (!selectedId) return;
+    setNodes((current) => current.filter((node) => node.id !== selectedId));
+    setEdges((current) => current.filter((edge) => edge.source !== selectedId && edge.target !== selectedId));
+    setSelectedId(undefined);
+  };
+
+  const changeType = (type: number) => {
+    if (!selectedStage) return;
+    const executor = type === 4 ? 1 : type === 8 ? 2 : selectedStage.executor;
+    const tasks = type === 8 ? [] : [{ ...(DEFAULT_TASKS[type] ?? DEFAULT_TASKS[9]) }];
+    updateStage({ type, executor, tasks, envId: type === 6 ? selectedStage.envId : undefined });
+  };
+
+  const buildDefinition = (): PipelineDefinition => toDefinition(nodes, edges, variables);
+
+  const save = async (previewOnly = false) => {
+    if (!pipeline) return;
+    setSaving(true);
+    try {
+      const definition = buildDefinition();
+      const errors = validateDefinition(definition);
+      if (errors.length > 0) {
+        message.error(errors[0]);
+        return;
+      }
+      const body = {
+        id: pipeline.id,
+        appId: pipeline.appId,
+        code: pipeline.code,
+        name: pipeline.name,
+        status: pipeline.status,
+        description: pipeline.description,
+        triggers,
+        definition,
+      };
+      if (previewOnly) {
+        await previewPipeline(body);
+        message.success("服务端校验通过");
+      } else {
+        await savePipeline(body);
+        message.success("保存成功，已生成新版本");
+        await load();
+      }
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const applyVariables = () => {
+    try {
+      const parsed = JSON.parse(variablesText) as VariableDef[];
+      setVariables(parsed);
+      setVariablesOpen(false);
+      message.success("变量已应用，保存后生效");
+    } catch {
+      message.error("变量不是合法 JSON 数组");
+    }
+  };
+
+  const applyTriggers = () => {
+    try {
+      const parsed = JSON.parse(triggersText) as TriggerRule[];
+      setTriggers(parsed);
+      setTriggersOpen(false);
+      message.success("触发规则已应用，保存后生效");
+    } catch {
+      message.error("触发规则不是合法 JSON 数组");
+    }
   };
 
   return (
     <>
-      <h2 className="page-title">流水线编排</h2>
-      <p className="page-desc">
-        编排画布基于 React Flow，节点即 stage、连线即依赖。<Tag color="green">画布为骨架示例</Tag>
-      </p>
-      <Space style={{ marginBottom: 12 }}>
-        <Button type="primary" icon={<Plus size={14} />} onClick={addStage}>
+      <Space style={{ marginBottom: 8 }}>
+        <Link to="/pipelines">
+          <Button size="small" type="text" icon={<ArrowLeft size={14} />}>
+            返回流水线
+          </Button>
+        </Link>
+      </Space>
+      <h2 className="page-title">
+        流水线编排 {pipeline && <Tag color="blue">v{pipeline.currentVersion}</Tag>}
+        {pipeline?.locked && <Tag color="gold">当前版本已锁定</Tag>}
+      </h2>
+      <p className="page-desc">节点即阶段、连线即依赖；保存前服务端校验唯一开始节点、孤立阶段、环与部署环境。</p>
+
+      <Space style={{ marginBottom: 12 }} wrap>
+        <Button icon={<Plus size={14} />} onClick={addStage}>
           新增阶段
         </Button>
+        <Button icon={<Code2 size={14} />} onClick={() => setVariablesOpen(true)}>
+          变量
+        </Button>
+        <Button icon={<Settings2 size={14} />} onClick={() => setTriggersOpen(true)}>
+          触发规则
+        </Button>
+        <Button icon={<CheckCircle2 size={14} />} loading={saving} onClick={() => void save(true)}>
+          校验
+        </Button>
+        {can("thops:pipeline:save") && (
+          <Button type="primary" icon={<Save size={14} />} loading={saving} onClick={() => void save(false)}>
+            保存新版本
+          </Button>
+        )}
         <span style={{ color: "var(--th-text-muted)", fontSize: 12 }}>
-          当前 {nodes.length} 个节点 / {edges.length} 条依赖
+          {nodes.length} 个阶段 / {edges.length} 条依赖
         </span>
       </Space>
-      <div className="canvas-wrap">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          fitView
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background gap={16} />
-          <Controls showInteractive={false} />
-          <MiniMap pannable zoomable />
-        </ReactFlow>
+
+      <div className="design-layout">
+        <div className="canvas-wrap design-canvas">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onNodeClick={(_, node) => setSelectedId(node.id)}
+            fitView
+            proOptions={{ hideAttribution: true }}
+          >
+            <Background gap={16} />
+            <Controls showInteractive={false} />
+            <MiniMap pannable zoomable />
+          </ReactFlow>
+        </div>
+        <Card size="small" className="design-inspector" title="阶段属性">
+          {!selectedStage ? (
+            <Empty description="点击画布节点编辑属性" />
+          ) : (
+            <Form layout="vertical" size="small">
+              <Form.Item label="阶段名称">
+                <Input value={selectedStage.name} onChange={(event) => updateStage({ name: event.target.value })} />
+              </Form.Item>
+              <Form.Item label="阶段标识" extra="保存后作为日志与回调键，不建议修改">
+                <Input
+                  value={selectedStage.key}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(next) && next !== "") return;
+                    const oldId = selectedId!;
+                    setSelectedId(next);
+                    setNodes((current) =>
+                      current.map((node) =>
+                        node.id === oldId
+                          ? {
+                              ...node,
+                              id: next,
+                              data: { ...node.data, stage: { ...node.data.stage, key: next } },
+                            }
+                          : node,
+                      ),
+                    );
+                    setEdges((current) =>
+                      current.map((edge) => ({
+                        ...edge,
+                        source: edge.source === oldId ? next : edge.source,
+                        target: edge.target === oldId ? next : edge.target,
+                      })),
+                    );
+                  }}
+                />
+              </Form.Item>
+              <Form.Item label="阶段类型">
+                <Select
+                  value={selectedStage.type}
+                  onChange={changeType}
+                  options={Object.entries(STAGE_TYPE).map(([value, label]) => ({ value: Number(value), label }))}
+                />
+              </Form.Item>
+              <Form.Item label="执行体">
+                <Select
+                  value={selectedStage.executor}
+                  disabled={selectedStage.type === 4 || selectedStage.type === 8}
+                  onChange={(value) => updateStage({ executor: value })}
+                  options={Object.entries(EXECUTOR_TYPE).map(([value, label]) => ({ value: Number(value), label }))}
+                />
+              </Form.Item>
+              {selectedStage.type === 6 && (
+                <Form.Item label="部署环境" required>
+                  <Select
+                    value={selectedStage.envId}
+                    onChange={(value) => updateStage({ envId: value })}
+                    options={envs.map((env) => ({ value: env.id, label: `${env.name}（${env.code}）` }))}
+                  />
+                </Form.Item>
+              )}
+              <Form.Item label="失败继续">
+                <Switch
+                  checked={Boolean(selectedStage.continueOnFail)}
+                  onChange={(checked) => updateStage({ continueOnFail: checked })}
+                />
+              </Form.Item>
+
+              {selectedStage.type !== 8 && (
+                <>
+                  <Divider titlePlacement="start" plain>
+                    任务
+                  </Divider>
+                  {selectedStage.tasks.map((task, index) => {
+                    const plugin = plugins.find((item) => item.code === task.plugin);
+                    return (
+                      <Card key={`${selectedStage.key}-${task.key}-${index}`} size="small" style={{ marginBottom: 8 }}>
+                        <Space direction="vertical" style={{ width: "100%" }}>
+                          <Select
+                            size="small"
+                            value={task.plugin}
+                            options={pluginOptions}
+                            style={{ width: "100%" }}
+                            onChange={(value) => {
+                              const tasks = [...selectedStage.tasks];
+                              tasks[index] = { ...tasks[index], plugin: value, with: {} };
+                              updateTasks(tasks);
+                            }}
+                          />
+                          <Input
+                            size="small"
+                            value={task.key}
+                            placeholder="任务标识"
+                            onChange={(event) => {
+                              const tasks = [...selectedStage.tasks];
+                              tasks[index] = { ...tasks[index], key: event.target.value };
+                              updateTasks(tasks);
+                            }}
+                          />
+                          <Input.TextArea
+                            size="small"
+                            rows={3}
+                            defaultValue={JSON.stringify(task.with ?? {}, null, 2)}
+                            placeholder="参数 JSON"
+                            onBlur={(event) => {
+                              try {
+                                const withParams = JSON.parse(event.target.value || "{}") as Record<string, unknown>;
+                                const tasks = [...selectedStage.tasks];
+                                tasks[index] = { ...tasks[index], with: withParams };
+                                updateTasks(tasks);
+                              } catch {
+                                message.error("任务参数不是合法 JSON");
+                              }
+                            }}
+                          />
+                          {plugin?.schema?.required?.length ? (
+                            <span style={{ fontSize: 12, color: "var(--th-text-muted)" }}>
+                              必填：{plugin.schema.required.join(", ")}
+                            </span>
+                          ) : null}
+                          <Space>
+                            <InputNumber
+                              size="small"
+                              min={1}
+                              value={task.timeout}
+                              addonAfter="秒"
+                              onChange={(value) => {
+                                const tasks = [...selectedStage.tasks];
+                                tasks[index] = { ...tasks[index], timeout: value ?? 600 };
+                                updateTasks(tasks);
+                              }}
+                            />
+                            <Tooltip title="任务失败是否继续">
+                              <Switch
+                                size="small"
+                                checked={Boolean(task.continueOnFail)}
+                                onChange={(checked) => {
+                                  const tasks = [...selectedStage.tasks];
+                                  tasks[index] = { ...tasks[index], continueOnFail: checked };
+                                  updateTasks(tasks);
+                                }}
+                              />
+                            </Tooltip>
+                            <Button
+                              size="small"
+                              danger
+                              type="text"
+                              icon={<Trash2 size={14} />}
+                              onClick={() => updateTasks(selectedStage.tasks.filter((_, i) => i !== index))}
+                            />
+                          </Space>
+                        </Space>
+                      </Card>
+                    );
+                  })}
+                  <Button
+                    size="small"
+                    block
+                    icon={<Plus size={14} />}
+                    onClick={() =>
+                      updateTasks([
+                        ...selectedStage.tasks,
+                        {
+                          key: `t${selectedStage.tasks.length + 1}`,
+                          plugin: "shell",
+                          with: {},
+                          timeout: 300,
+                          continueOnFail: false,
+                        },
+                      ])
+                    }
+                  >
+                    添加任务
+                  </Button>
+                </>
+              )}
+
+              <Divider />
+              <Button danger block icon={<Trash2 size={14} />} onClick={removeStage}>
+                删除阶段
+              </Button>
+            </Form>
+          )}
+        </Card>
       </div>
+
+      <Modal title="流水线变量" open={variablesOpen} onCancel={() => setVariablesOpen(false)} onOk={applyVariables} width={620}>
+        <p style={{ color: "var(--th-text-muted)" }}>
+          格式：[{`{"key":"JAVA_OPTS","value":"-Xmx1g","secret":false}`}]；优先级 运行级 &gt; 环境级 &gt; 流水线级。
+        </p>
+        <Input.TextArea rows={10} value={variablesText} onChange={(event) => setVariablesText(event.target.value)} />
+      </Modal>
+
+      <Modal title="触发规则" open={triggersOpen} onCancel={() => setTriggersOpen(false)} onOk={applyTriggers} width={620}>
+        <p style={{ color: "var(--th-text-muted)" }}>
+          格式：[{`{"eventType":1,"branchPattern":"feature/*","pathFilter":"src/**"}`}]；eventType 1=Push 2=MR 4=Tag。
+        </p>
+        <Input.TextArea rows={10} value={triggersText} onChange={(event) => setTriggersText(event.target.value)} />
+      </Modal>
     </>
   );
 }

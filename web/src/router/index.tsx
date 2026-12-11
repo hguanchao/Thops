@@ -1,10 +1,23 @@
 import type { ReactNode } from "react";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import AppLayout from "@/layouts/AppLayout";
+import AppsPage from "@/pages/Apps";
+import AppDetailPage from "@/pages/Apps/detail";
+import ArtifactsPage from "@/pages/Artifacts";
 import DashboardPage from "@/pages/Dashboard";
+import EnvsPage from "@/pages/Envs";
 import ForbiddenPage from "@/pages/Forbidden";
+import InsightPage from "@/pages/Insight";
 import LoginPage from "@/pages/Login";
+import NotifySettingsPage from "@/pages/NotifySettings";
 import PipelineDesignPage from "@/pages/PipelineDesign";
+import PipelinesPage from "@/pages/Pipelines";
+import ReleasesPage from "@/pages/Releases";
+import ReleaseDetailPage from "@/pages/Releases/detail";
+import ReposPage from "@/pages/Repos";
+import RunsPage from "@/pages/Runs";
+import RunDetailPage from "@/pages/Runs/detail";
+import SystemPage from "@/pages/System";
 import { useAuthStore } from "@/stores/auth";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -27,7 +40,21 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: "dashboard", element: <DashboardPage /> },
-      { path: "pipeline/design", element: <PipelineDesignPage /> },
+      { path: "repos", element: <ReposPage /> },
+      { path: "apps", element: <AppsPage /> },
+      { path: "apps/:id", element: <AppDetailPage /> },
+      { path: "pipelines", element: <PipelinesPage /> },
+      { path: "pipelines/:id/design", element: <PipelineDesignPage /> },
+      { path: "pipeline/design", element: <Navigate to="/pipelines" replace /> },
+      { path: "runs", element: <RunsPage /> },
+      { path: "runs/:id", element: <RunDetailPage /> },
+      { path: "artifacts", element: <ArtifactsPage /> },
+      { path: "releases", element: <ReleasesPage /> },
+      { path: "releases/:id", element: <ReleaseDetailPage /> },
+      { path: "envs", element: <EnvsPage /> },
+      { path: "insight", element: <InsightPage /> },
+      { path: "settings/notify", element: <NotifySettingsPage /> },
+      { path: "system", element: <SystemPage /> },
       { path: "forbidden", element: <ForbiddenPage /> },
     ],
   },

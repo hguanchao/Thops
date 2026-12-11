@@ -149,3 +149,107 @@ a {
   display: block;
   margin-bottom: var(--th-space-1);
 }
+
+/* 编排设计器 */
+.design-layout {
+  display: flex;
+  gap: var(--th-space-3);
+  align-items: stretch;
+}
+
+.design-canvas {
+  flex: 1;
+  min-width: 0;
+  height: calc(100vh - 290px);
+  min-height: 460px;
+}
+
+.design-inspector {
+  width: 340px;
+  flex: 0 0 340px;
+  height: calc(100vh - 290px);
+  min-height: 460px;
+  overflow: auto;
+}
+
+.diff-view {
+  max-height: 320px;
+  overflow: auto;
+  margin-top: var(--th-space-3);
+  padding: var(--th-space-3);
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: var(--th-radius-sm);
+  font-family: var(--th-font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.diff-add {
+  color: #4ade80;
+}
+
+.diff-del {
+  color: #f87171;
+}
+
+/* 运行与发布详情 */
+.run-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 420px) minmax(0, 1fr);
+  gap: var(--th-space-4);
+  align-items: start;
+}
+
+.run-stages {
+  min-height: 320px;
+}
+
+.run-logs {
+  min-height: 320px;
+}
+
+.stage-line {
+  cursor: pointer;
+  padding: var(--th-space-2);
+  border-radius: var(--th-radius-sm);
+  border: 1px solid transparent;
+}
+
+.stage-line:hover,
+.stage-line-active {
+  border-color: var(--th-border);
+  background: var(--th-surface);
+}
+
+.log-view {
+  margin: 0;
+  padding: var(--th-space-3);
+  max-height: calc(100vh - 520px);
+  min-height: 240px;
+  overflow: auto;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: var(--th-radius-sm);
+  font-family: var(--th-font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+@media (max-width: 1280px) {
+  .run-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .design-layout {
+    flex-direction: column;
+  }
+
+  .design-inspector {
+    width: auto;
+    flex: 1;
+    height: auto;
+  }
+}

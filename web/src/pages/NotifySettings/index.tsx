@@ -1,0 +1,264 @@
+import { useEffect, useState } from "react";
+import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs, Tag } from "antd";
+import { Pencil, Plus, RotateCw, Trash2 } from "lucide-react";
+import {
+  deleteNotifyChannels,
+  listNotifyChannels,
+  pageNotifyRecords,
+  resendNotify,
+  saveNotifyChannel,
+} from "@/api/devops";
+import { notifyError } from "@/api/request";
+import StatusTag from "@/components/StatusTag";
+import { NOTIFY_EVENT, NOTIFY_STATUS, NOTIFY_TYPE } from "@/constants/devops";
+import { usePermission } from "@/hooks/usePermission";
+import type { NotifyChannelVO, NotifyRecordVO } from "@/types/devops";
+
+export default function NotifySettingsPage() {
+  const { message } = App.useApp();
+  const { can } = usePermission();
+  const [channels, setChannels] = useState<NotifyChannelVO[]>([]);
+  const [records, setRecords] = useState<NotifyRecordVO[]>([]);
+  const [total, setTotal] = useState(0);
+  const [current, setCurrent] = useState(1);
+  const [size, setSize] = useState(10);
+  const [loading, setLoading] = useState(false);
+  const [event, setEvent] = useState<number>();
+  const [status, setStatus] = useState<number>();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<NotifyChannelVO>();
+  const [form] = Form.useForm();
+
+  const loadChannels = async () => {
+    try {
+      setChannels(await listNotifyChannels());
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  const loadRecords = async (page = current, pageSize = size) => {
+    setLoading(true);
+    try {
+      const data = await pageNotifyRecords({ current: page, size: pageSize, event, status });
+      setRecords(data.records);
+      setTotal(data.total);
+    } catch (error) {
+      notifyError(error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadChannels();
+  }, []);
+
+  useEffect(() => {
+    void loadRecords(1);
+    setCurrent(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event, status]);
+
+  const openChannel = (channel?: NotifyChannelVO) => {
+    setEditing(channel);
+    form.resetFields();
+    form.setFieldsValue(
+      channel
+        ? { ...channel, webhook: undefined, secret: undefined, enabled: channel.enabled === 1 }
+        : { type: 1, enabled: true, events: [] },
+    );
+    setOpen(true);
+  };
+
+  const submitChannel = async () => {
+    const values = await form.validateFields();
+    try {
+      await saveNotifyChannel({
+        id: editing?.id,
+        name: values.name,
+        type: values.type,
+        webhook: values.webhook,
+        secret: values.secret,
+        events: values.events,
+        enabled: values.enabled ? 1 : 0,
+        remark: values.remark,
+      });
+      message.success("保存成功");
+      setOpen(false);
+      await loadChannels();
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  const resend = async (id: string) => {
+    try {
+      await resendNotify(id);
+      message.success("已重发");
+      await loadRecords();
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  return (
+    <>
+      <h2 className="page-title">通知与集成</h2>
+      <p className="page-desc">企业微信与钉钉双通道；通知失败只记录，不影响运行与发布状态。</p>
+
+      <Tabs
+        items={[
+          {
+            key: "channel",
+            label: "通知渠道",
+            children: (
+              <>
+                <Space style={{ marginBottom: 12 }}>
+                  {can("thops:notify:channel") && (
+                    <Button type="primary" icon={<Plus size={14} />} onClick={() => openChannel()}>
+                      新增渠道
+                    </Button>
+                  )}
+                </Space>
+                <Table<NotifyChannelVO>
+                  rowKey="id"
+                  dataSource={channels}
+                  pagination={false}
+                  columns={[
+                    { title: "名称", dataIndex: "name" },
+                    { title: "类型", width: 100, render: (_, row) => <Tag>{NOTIFY_TYPE[row.type]}</Tag> },
+                    { title: "Webhook", dataIndex: "webhookMask", width: 160 },
+                    { title: "签名密钥", width: 100, render: (_, row) => (row.secretConfigured ? "已配置" : "-") },
+                    {
+                      title: "订阅事件",
+                      render: (_, row) =>
+                        row.events.length === 0 ? (
+                          <Tag>全部</Tag>
+                        ) : (
+                          row.events.map((item) => <Tag key={item}>{NOTIFY_EVENT[item] ?? item}</Tag>)
+                        ),
+                    },
+                    { title: "启用", width: 80, render: (_, row) => (row.enabled === 1 ? <Tag color="success">是</Tag> : <Tag>否</Tag>) },
+                    {
+                      title: "操作",
+                      width: 110,
+                      render: (_, row) => (
+                        <Space>
+                          {can("thops:notify:channel") && (
+                            <Button size="small" type="text" icon={<Pencil size={14} />} onClick={() => openChannel(row)} />
+                          )}
+                          {can("thops:notify:channel") && (
+                            <Popconfirm
+                              title="删除该渠道？"
+                              onConfirm={() => void deleteNotifyChannels([row.id]).then(loadChannels).catch(notifyError)}
+                            >
+                              <Button size="small" type="text" danger icon={<Trash2 size={14} />} />
+                            </Popconfirm>
+                          )}
+                        </Space>
+                      ),
+                    },
+                  ]}
+                />
+              </>
+            ),
+          },
+          {
+            key: "record",
+            label: "通知记录",
+            children: (
+              <>
+                <Space style={{ marginBottom: 12 }} wrap>
+                  <Select
+                    style={{ width: 170 }}
+                    allowClear
+                    placeholder="事件"
+                    value={event}
+                    onChange={setEvent}
+                    options={Object.entries(NOTIFY_EVENT).map(([value, label]) => ({ value: Number(value), label }))}
+                  />
+                  <Select
+                    style={{ width: 140 }}
+                    allowClear
+                    placeholder="状态"
+                    value={status}
+                    onChange={setStatus}
+                    options={Object.entries(NOTIFY_STATUS).map(([value, meta]) => ({ value: Number(value), label: meta.text }))}
+                  />
+                  <Button onClick={() => void loadRecords(1)}>查询</Button>
+                </Space>
+                <Table<NotifyRecordVO>
+                  rowKey="id"
+                  loading={loading}
+                  dataSource={records}
+                  pagination={{
+                    current,
+                    pageSize: size,
+                    total,
+                    showSizeChanger: true,
+                    onChange: (page, pageSize) => {
+                      setCurrent(page);
+                      setSize(pageSize);
+                      void loadRecords(page, pageSize);
+                    },
+                  }}
+                  columns={[
+                    { title: "事件", width: 120, render: (_, row) => NOTIFY_EVENT[row.event] ?? row.event },
+                    { title: "渠道", width: 100, render: (_, row) => NOTIFY_TYPE[row.channelType] ?? row.channelType },
+                    { title: "状态", width: 100, render: (_, row) => <StatusTag map={NOTIFY_STATUS} value={row.status} /> },
+                    { title: "重试", dataIndex: "retry", width: 70 },
+                    { title: "错误", dataIndex: "errorMsg", ellipsis: true },
+                    { title: "发送时间", dataIndex: "sentAt", width: 165 },
+                    {
+                      title: "操作",
+                      width: 90,
+                      render: (_, row) =>
+                        can("thops:notify:resend") && (
+                          <Button size="small" type="text" icon={<RotateCw size={14} />} onClick={() => void resend(row.id)} />
+                        ),
+                    },
+                  ]}
+                />
+              </>
+            ),
+          },
+        ]}
+      />
+
+      <Modal title={editing ? "编辑渠道" : "新增渠道"} open={open} onCancel={() => setOpen(false)} onOk={() => void submitChannel()} width={560}>
+        <Form form={form} layout="vertical" requiredMark={false}>
+          <Form.Item name="name" label="名称" rules={[{ required: true }]}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="type" label="类型" rules={[{ required: true }]}>
+            <Select options={Object.entries(NOTIFY_TYPE).map(([value, label]) => ({ value: Number(value), label }))} />
+          </Form.Item>
+          <Form.Item
+            name="webhook"
+            label="Webhook 地址"
+            rules={editing ? [] : [{ required: true, message: "请输入 webhook" }]}
+            extra={editing ? "留空表示不修改" : undefined}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item name="secret" label="签名密钥" extra="留空表示不修改">
+            <Input.Password />
+          </Form.Item>
+          <Form.Item name="events" label="订阅事件（不选表示全部）">
+            <Select
+              mode="multiple"
+              options={Object.entries(NOTIFY_EVENT).map(([value, label]) => ({ value: Number(value), label }))}
+            />
+          </Form.Item>
+          <Form.Item name="enabled" label="启用">
+            <Select options={[{ value: true, label: "启用" }, { value: false, label: "停用" }]} />
+          </Form.Item>
+          <Form.Item name="remark" label="备注">
+            <Input />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
+  );
+}
