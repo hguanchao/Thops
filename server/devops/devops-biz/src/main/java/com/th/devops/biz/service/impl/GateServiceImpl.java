@@ -98,7 +98,7 @@ public class GateServiceImpl implements IGateService {
             if (StrUtil.isBlank(threshold.getPromql())) {
                 continue;
             }
-            BigDecimal actual = prometheusQuerier.query(threshold.getPromql());
+            BigDecimal actual = prometheusQuerier.query(threshold.getPromql(), threshold.getWindowMinutes());
             String operator = StrUtil.isBlank(threshold.getOperator()) ? "<=" : threshold.getOperator();
             boolean passed = actual != null
                     && gateEvaluator.evaluate(actual, threshold.getThreshold(), operator);
@@ -128,7 +128,7 @@ public class GateServiceImpl implements IGateService {
         result.setActual(passed ? BigDecimal.ONE : BigDecimal.ZERO);
         result.setPassed(passed ? 1 : 0);
         result.setSource(GateSource.PLATFORM);
-        result.setDetail(detail);
+        result.setDetail(JsonUtil.toJson(java.util.Map.of("message", detail == null ? "" : detail)));
         gateResultMapper.insert(result);
     }
 

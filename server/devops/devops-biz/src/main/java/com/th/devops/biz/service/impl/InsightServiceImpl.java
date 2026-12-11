@@ -124,8 +124,8 @@ public class InsightServiceImpl implements IInsightService {
             point.setDate(date);
             point.setDeployFrequency((double) total);
             point.setChangeFailureRate(total == 0 ? 0D : round(fail / (double) total));
-            point.setLeadTimeHours(vo.getLeadTimeHours());
-            point.setRecoveryHours(vo.getRecoveryHours());
+            point.setLeadTimeHours(leadTime(date, date, body.getAppId()));
+            point.setRecoveryHours(recoveryTime(date, date, body.getAppId()));
             trend.add(point);
         }
         vo.setTrend(trend);
@@ -258,9 +258,16 @@ public class InsightServiceImpl implements IInsightService {
                     .filter(release -> ReleaseStatusEnum.FAILED.getCode().equals(release.getStatus())).count();
             long rollback = appReleases.stream()
                     .filter(release -> ReleaseTypeEnum.ROLLBACK.getCode().equals(release.getType())).count();
+            List<Integer> releaseDurations = appReleases.stream()
+                    .filter(release -> ReleaseTypeEnum.RELEASE.getCode().equals(release.getType()))
+                    .filter(release -> ReleaseStatusEnum.DEPLOYED.getCode().equals(release.getStatus()))
+                    .map(Release::getDuration)
+                    .filter(java.util.Objects::nonNull).toList();
             stat.setReleaseTotal((int) releaseTotal);
             stat.setReleaseFail((int) releaseFail);
             stat.setRollback((int) rollback);
+            stat.setAvgReleaseDuration(releaseDurations.isEmpty() ? 0
+                    : (int) releaseDurations.stream().mapToInt(Integer::intValue).average().orElse(0));
             StatDaily existing = statDailyMapper.selectOne(Wrappers.<StatDaily>lambdaQuery()
                     .eq(StatDaily::getStatDate, statDate).eq(StatDaily::getAppId, appId).last("limit 1"));
             if (existing == null) {

@@ -14,6 +14,9 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -72,5 +75,22 @@ public class RunController {
                                      @RequestParam(required = false) String stageKey,
                                      @RequestParam(required = false) String taskKey) {
         return R.data(service.logs(runId, stageKey, taskKey));
+    }
+
+    @GetMapping("/log/download")
+    @PreAuthorize("thops:run:detail")
+    @Operation(summary = "运行-下载日志")
+    public ResponseEntity<byte[]> downloadLog(@RequestParam Long runId,
+                                              @RequestParam(required = false) String stageKey) {
+        List<RunTaskLogVO> logs = service.logs(runId, stageKey, null);
+        String content = logs.stream()
+                .map(item -> "===== " + item.getStageKey() + " / " + item.getTaskKey() + " =====\n" + item.getContent())
+                .reduce((left, right) -> left + "\n" + right)
+                .orElse("");
+        byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=run-" + runId + ".log")
+                .contentType(MediaType.TEXT_PLAIN)
+                .body(bytes);
     }
 }

@@ -402,6 +402,7 @@ CREATE TABLE IF NOT EXISTS dev_run (
     env_id          bigint,
     status          smallint      NOT NULL DEFAULT 0,
     definition      jsonb,
+    variables       jsonb,
     build_no        integer,
     queued_at       timestamp(0),
     started_at      timestamp(0),
@@ -416,6 +417,7 @@ CREATE TABLE IF NOT EXISTS dev_run (
     is_deleted      smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_run PRIMARY KEY (id)
 );
+ALTER TABLE dev_run ADD COLUMN IF NOT EXISTS variables jsonb;
 COMMENT ON TABLE dev_run IS '流水线运行表';
 COMMENT ON COLUMN dev_run.id IS '主键id';
 COMMENT ON COLUMN dev_run.app_id IS '应用id';
@@ -430,6 +432,7 @@ COMMENT ON COLUMN dev_run.branch IS '分支或 Tag 名';
 COMMENT ON COLUMN dev_run.env_id IS '发布环境id，可空';
 COMMENT ON COLUMN dev_run.status IS '运行状态 0=排队 1=运行中 2=成功 3=失败 4=已取消 5=等待审批';
 COMMENT ON COLUMN dev_run.definition IS '运行时流水线 DSL 快照';
+COMMENT ON COLUMN dev_run.variables IS '运行级变量 JSON，优先级高于环境级与流水线级';
 COMMENT ON COLUMN dev_run.build_no IS 'Jenkins 构建号，用于日志与轮询兜底';
 COMMENT ON COLUMN dev_run.queued_at IS '进入排队时间';
 COMMENT ON COLUMN dev_run.started_at IS '开始执行时间';
@@ -664,6 +667,8 @@ CREATE TABLE IF NOT EXISTS dev_release_stage (
     started_at      timestamp(0),
     finished_at     timestamp(0),
     duration_seconds integer,
+    exit_code       integer,
+    target_state    jsonb,
     error_msg       varchar(2000),
     create_user     bigint,
     create_time     timestamp(0),
@@ -672,6 +677,9 @@ CREATE TABLE IF NOT EXISTS dev_release_stage (
     is_deleted      smallint      NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_release_stage PRIMARY KEY (id)
 );
+-- 兼容已存在的库：CREATE TABLE IF NOT EXISTS 不会补列
+ALTER TABLE dev_release_stage ADD COLUMN IF NOT EXISTS exit_code integer;
+ALTER TABLE dev_release_stage ADD COLUMN IF NOT EXISTS target_state jsonb;
 COMMENT ON TABLE dev_release_stage IS '发布阶段表';
 COMMENT ON COLUMN dev_release_stage.id IS '主键id';
 COMMENT ON COLUMN dev_release_stage.release_id IS '发布单id';
@@ -683,6 +691,8 @@ COMMENT ON COLUMN dev_release_stage.log_segment IS '阶段日志';
 COMMENT ON COLUMN dev_release_stage.started_at IS '开始时间';
 COMMENT ON COLUMN dev_release_stage.finished_at IS '结束时间';
 COMMENT ON COLUMN dev_release_stage.duration_seconds IS '耗时(秒)';
+COMMENT ON COLUMN dev_release_stage.exit_code IS '执行退出码，成功为0';
+COMMENT ON COLUMN dev_release_stage.target_state IS '目标状态快照 JSON，如镜像、环境与部署目标';
 COMMENT ON COLUMN dev_release_stage.error_msg IS '失败原因';
 COMMENT ON COLUMN dev_release_stage.create_user IS '创建人用户id';
 COMMENT ON COLUMN dev_release_stage.create_time IS '创建时间';
@@ -1022,6 +1032,7 @@ CREATE TABLE IF NOT EXISTS dev_stat_daily (
     release_total_count       integer      NOT NULL DEFAULT 0,
     release_fail_count        integer      NOT NULL DEFAULT 0,
     rollback_count            integer      NOT NULL DEFAULT 0,
+    avg_release_duration_seconds integer  NOT NULL DEFAULT 0,
     create_user               bigint,
     create_time               timestamp(0),
     update_user               bigint,
@@ -1029,6 +1040,7 @@ CREATE TABLE IF NOT EXISTS dev_stat_daily (
     is_deleted                smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_stat_daily PRIMARY KEY (id)
 );
+ALTER TABLE dev_stat_daily ADD COLUMN IF NOT EXISTS avg_release_duration_seconds integer NOT NULL DEFAULT 0;
 COMMENT ON TABLE dev_stat_daily IS '每日统计预聚合表';
 COMMENT ON COLUMN dev_stat_daily.id IS '主键id';
 COMMENT ON COLUMN dev_stat_daily.stat_date IS '统计日期';
@@ -1040,6 +1052,7 @@ COMMENT ON COLUMN dev_stat_daily.p95_duration_seconds IS '构建P95耗时(秒)';
 COMMENT ON COLUMN dev_stat_daily.release_total_count IS '发布总数';
 COMMENT ON COLUMN dev_stat_daily.release_fail_count IS '发布失败数';
 COMMENT ON COLUMN dev_stat_daily.rollback_count IS '回滚次数';
+COMMENT ON COLUMN dev_stat_daily.avg_release_duration_seconds IS '发布平均耗时(秒)';
 COMMENT ON COLUMN dev_stat_daily.create_user IS '创建人用户id';
 COMMENT ON COLUMN dev_stat_daily.create_time IS '创建时间';
 COMMENT ON COLUMN dev_stat_daily.update_user IS '更新人用户id';

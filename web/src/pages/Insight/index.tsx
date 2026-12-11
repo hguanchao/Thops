@@ -111,6 +111,7 @@ export default function InsightPage() {
                     { title: "P95", width: 90, render: (_, row) => `${row.p95Duration}s` },
                     { title: "发布数", dataIndex: "releaseTotal", width: 90 },
                     { title: "发布失败率", width: 110, render: (_, row) => `${Math.round(row.releaseFailRate * 100)}%` },
+                    { title: "发布平均耗时", width: 120, render: (_, row) => `${row.avgReleaseDuration}s` },
                     { title: "回滚", dataIndex: "rollback", width: 70 },
                   ]}
                 />

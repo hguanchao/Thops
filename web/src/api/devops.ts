@@ -1,4 +1,4 @@
-import { download, get, post } from "@/api/request";
+import { download, downloadGet, get, post } from "@/api/request";
 import type { PageResult } from "@/types/common";
 import type {
   AiAnalysisVO,
@@ -62,6 +62,10 @@ export function listProjects(): Promise<ProjectVO[]> {
 
 export function saveProject(body: Record<string, unknown>): Promise<string> {
   return post(`${BASE}/project/save`, body);
+}
+
+export function deleteProjects(ids: string[]): Promise<string> {
+  return post(`${BASE}/project/deleted`, ids);
 }
 
 /* ---------------- M1 代码源 ---------------- */
@@ -198,6 +202,10 @@ export function runDetail(id: string): Promise<RunDetailVO> {
 
 export function runLogs(runId: string, stageKey?: string): Promise<RunTaskLogVO[]> {
   return get(`${BASE}/run/log`, { runId, stageKey });
+}
+
+export function downloadRunLogs(runId: string, stageKey?: string): Promise<Blob> {
+  return downloadGet(`${BASE}/run/log/download`, { runId, stageKey });
 }
 
 export function cancelRun(id: string): Promise<string> {

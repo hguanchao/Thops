@@ -26,6 +26,9 @@ export default function ReleasesPage() {
   const [envId, setEnvId] = useState<string>();
   const [status, setStatus] = useState<number>();
   const [open, setOpen] = useState(false);
+  const selectedEnvId = Form.useWatch("envId", form);
+  const selectedEnv = envs.find((item) => item.id === selectedEnvId);
+  const availableArtifacts = selectedEnv?.type === 3 ? artifacts.filter((item) => item.promoted === 1) : artifacts;
 
   const load = async (page = current, pageSize = size) => {
     setLoading(true);
@@ -173,14 +176,23 @@ export default function ReleasesPage() {
             <Select
               showSearch
               optionFilterProp="label"
-              options={artifacts.map((item) => ({
+              options={availableArtifacts.map((item) => ({
                 value: item.id,
                 label: `${item.tag}${item.promoted === 1 ? "（可发生产）" : ""}`,
               }))}
             />
           </Form.Item>
           <Form.Item name="envId" label="环境" rules={[{ required: true, message: "请选择环境" }]}>
-            <Select options={envs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))} />
+            <Select
+              options={envs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
+              onChange={(value) => {
+                const env = envs.find((item) => item.id === value);
+                const artifactId = form.getFieldValue("artifactId");
+                if (env?.type === 3 && artifacts.find((item) => item.id === artifactId)?.promoted !== 1) {
+                  form.setFieldsValue({ artifactId: undefined });
+                }
+              }}
+            />
           </Form.Item>
           <Form.Item name="strategy" label="发布策略">
             <Select options={[{ value: 1, label: "滚动" }, { value: 2, label: "重启" }]} />

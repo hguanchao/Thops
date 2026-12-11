@@ -117,6 +117,9 @@ public class RepoServiceImpl extends ServiceImpl<RepoMapper, Repo> implements IR
         }
         long start = System.currentTimeMillis();
         String defaultBranch = gitProviderFactory.get(body.getType()).testConnection(body.getUrl(), token.trim());
+        if (StrUtil.isBlank(defaultBranch)) {
+            throw new ServiceException(DevopsError.REPO_CONNECT, "未能读取仓库默认分支");
+        }
         RepoTestVO vo = new RepoTestVO();
         vo.setPassed(true);
         vo.setDefaultBranch(defaultBranch);

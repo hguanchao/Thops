@@ -101,12 +101,43 @@ public class EnvVariableServiceImpl extends ServiceImpl<EnvVariableMapper, EnvVa
         if (CollUtil.isEmpty(ids)) {
             throw new ServiceException("请选择要删除的变量");
         }
-        return removeByIds(ids);
+        List<EnvVariable> variables = listByIds(ids);
+        boolean removed = removeByIds(ids);
+        if (removed) {
+            for (EnvVariable variable : variables) {
+                auditService.record("deleted", "envVariable", variable.getId(), maskView(variable), null);
+            }
+        }
+        return removed;
     }
 
     @Override
     public List<EnvVariable> listForRun(Long envId) {
         return list(Wrappers.<EnvVariable>lambdaQuery().eq(EnvVariable::getEnvId, envId));
+    }
+
+    @Override
+    public Map<String, String> resolvedValues(Long envId) {
+        Map<String, String> result = new java.util.LinkedHashMap<>();
+        if (envId == null) {
+            return result;
+        }
+        for (EnvVariable variable : listForRun(envId)) {
+            result.put(variable.getKey(), cipherTemplate.decrypt(variable.getValueCipher()));
+        }
+        return result;
+    }
+
+    @Override
+    public List<String> secretValues(Long envId) {
+        if (envId == null) {
+            return List.of();
+        }
+        return listForRun(envId).stream()
+                .filter(variable -> variable.getSecret() != null && variable.getSecret() == 1)
+                .map(variable -> cipherTemplate.decrypt(variable.getValueCipher()))
+                .filter(StrUtil::isNotBlank)
+                .toList();
     }
 
     private EnvVariableVO toVO(EnvVariable variable) {
@@ -123,9 +154,9 @@ public class EnvVariableServiceImpl extends ServiceImpl<EnvVariableMapper, EnvVa
         if (variable == null) {
             return null;
         }
+        String value = variable.getSecret() != null && variable.getSecret() == 1
+                ? MaskUtil.maskSecret() : cipherTemplate.decrypt(variable.getValueCipher());
         return Map.of("key", variable.getKey(), "groupCode", variable.getGroupCode(),
-                "secret", variable.getSecret(),
-                "value", variable.getSecret() != null && variable.getSecret() == 1
-                        ? MaskUtil.maskSecret() : "******");
+                "secret", variable.getSecret(), "value", value);
     }
 }

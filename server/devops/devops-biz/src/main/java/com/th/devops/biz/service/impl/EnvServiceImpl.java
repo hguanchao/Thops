@@ -139,7 +139,14 @@ public class EnvServiceImpl extends ServiceImpl<EnvMapper, Env> implements IEnvS
         if (count > 0) {
             throw new ServiceException("环境已被应用绑定，请先解绑");
         }
-        return removeByIds(ids);
+        List<Env> envs = listByIds(ids);
+        boolean removed = removeByIds(ids);
+        if (removed) {
+            for (Env env : envs) {
+                auditService.record("deleted", "env", env.getId(), env, null);
+            }
+        }
+        return removed;
     }
 
     private boolean hasProdPolicy() {

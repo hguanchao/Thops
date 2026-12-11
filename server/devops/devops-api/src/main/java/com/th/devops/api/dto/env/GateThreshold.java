@@ -23,4 +23,7 @@ public class GateThreshold {
 
     @Schema(description = "Prometheus PromQL，为空表示不查指标")
     private String promql;
+
+    @Schema(description = "观察窗口分钟数，0 或缺省表示即时查询")
+    private Integer windowMinutes;
 }

@@ -17,6 +17,7 @@ import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Approval;
 import com.th.devops.api.entity.Artifact;
+import com.th.devops.api.entity.DeployTarget;
 import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.GateResult;
 import com.th.devops.api.entity.Release;
@@ -42,6 +43,7 @@ import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.ApprovalMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
+import com.th.devops.biz.mapper.DeployTargetMapper;
 import com.th.devops.biz.mapper.EnvMapper;
 import com.th.devops.biz.mapper.GateResultMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
@@ -85,6 +87,7 @@ public class ReleaseServiceImpl implements IReleaseService {
     private final AppMapper appMapper;
     private final EnvMapper envMapper;
     private final AppEnvMapper appEnvMapper;
+    private final DeployTargetMapper deployTargetMapper;
     private final ArtifactMapper artifactMapper;
     private final ApprovalMapper approvalMapper;
     private final GateResultMapper gateResultMapper;
@@ -118,6 +121,7 @@ public class ReleaseServiceImpl implements IReleaseService {
         if (appEnv == null) {
             throw new ServiceException("应用未绑定该环境或未配置部署目标");
         }
+        requireDeployTarget(appEnv);
         checkWindow(env);
         Release release = new Release();
         release.setAppId(app.getId());
@@ -192,6 +196,7 @@ public class ReleaseServiceImpl implements IReleaseService {
         if (appEnv == null) {
             throw new ServiceException("应用未绑定该环境或未配置部署目标");
         }
+        requireDeployTarget(appEnv);
         checkWindow(env);
         Release release = new Release();
         release.setAppId(app.getId());
@@ -242,6 +247,9 @@ public class ReleaseServiceImpl implements IReleaseService {
         Release current = releaseMapper.selectById(releaseId);
         if (current == null) {
             throw new ServiceException("发布单不存在");
+        }
+        if (!ReleaseStatusEnum.DEPLOYED.getCode().equals(current.getStatus())) {
+            throw new ServiceException("仅已部署成功的发布可回滚");
         }
         Release previous = releaseMapper.selectList(Wrappers.<Release>lambdaQuery()
                         .eq(Release::getAppId, current.getAppId())
@@ -389,6 +397,12 @@ public class ReleaseServiceImpl implements IReleaseService {
         if (ApprovalTypeEnum.EXEMPT.getCode().equals(event.type())) {
             if (ApprovalStatusEnum.APPROVED.equals(event.status())) {
                 gateService.grantExempt(release.getId(), event.metric());
+                if (!gateService.releaseGatePassed(release.getId())) {
+                    release.setStatus(ReleaseStatusEnum.REJECTED.getCode());
+                    release.setErrorMsg("仍有门禁项未通过，请继续申请豁免");
+                    releaseMapper.updateById(release);
+                    return;
+                }
                 release.setErrorMsg(null);
                 Env env = envMapper.selectById(release.getEnvId());
                 if (env != null && env.getRequireApproval() != null && env.getRequireApproval() == 1) {
@@ -465,6 +479,19 @@ public class ReleaseServiceImpl implements IReleaseService {
             });
         } else {
             orchestrator.start(releaseId);
+        }
+    }
+
+    private void requireDeployTarget(AppEnv appEnv) {
+        DeployTarget target = appEnv.getTargetId() == null ? null
+                : deployTargetMapper.selectById(appEnv.getTargetId());
+        if (target == null) {
+            target = deployTargetMapper.selectOne(Wrappers.<DeployTarget>lambdaQuery()
+                    .eq(DeployTarget::getEnvId, appEnv.getEnvId())
+                    .orderByAsc(DeployTarget::getCreateTime).last("limit 1"));
+        }
+        if (target == null) {
+            throw new ServiceException("环境未配置部署目标");
         }
     }
 

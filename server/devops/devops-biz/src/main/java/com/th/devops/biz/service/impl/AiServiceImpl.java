@@ -80,8 +80,9 @@ public class AiServiceImpl implements IAiService {
         AiAnalysis analysis = existing == null ? new AiAnalysis() : existing;
         analysis.setRunId(runId);
         analysis.setStageKey(failedStageKey(run));
+        String response = null;
         try {
-            String response = aiGateway.chat(promptBuilder.build(run));
+            response = aiGateway.chat(promptBuilder.build(run));
             AiAnalysisResult parsed = parse(response);
             analysis.setCategory(AiCategoryEnum.ofName(parsed.getCategory()).getCode());
             analysis.setConclusion(truncate(parsed.getConclusion(), 1000));
@@ -91,12 +92,20 @@ public class AiServiceImpl implements IAiService {
             analysis.setRawResponse(truncate(response, 8000));
             analysis.setStatus(AiStatusEnum.SUCCESS.getCode());
         } catch (Exception e) {
-            // 模型不可用只降级，不影响运行状态
-            log.warn("AI analyze skipped, runId={}", runId, e);
+            log.warn("AI analyze failed, runId={}", runId, e);
             analysis.setCategory(AiCategoryEnum.OTHER.getCode());
-            analysis.setConclusion("模型不可用，归因未执行");
-            analysis.setStatus(AiStatusEnum.SKIPPED.getCode());
-            analysis.setRawResponse(truncate(e.getMessage(), 2000));
+            if (response != null) {
+                // 模型已返回但结构不合法：按「其他」兜底，保留原始响应
+                analysis.setConclusion("模型返回格式异常，已按其他归类");
+                analysis.setConfidence(BigDecimal.ZERO);
+                analysis.setRawResponse(truncate(response, 8000));
+                analysis.setStatus(AiStatusEnum.SUCCESS.getCode());
+            } else {
+                // 模型不可用只降级，不影响运行状态
+                analysis.setConclusion("模型不可用，归因未执行");
+                analysis.setStatus(AiStatusEnum.SKIPPED.getCode());
+                analysis.setRawResponse(truncate(e.getMessage(), 2000));
+            }
         }
         if (existing == null) {
             aiAnalysisMapper.insert(analysis);

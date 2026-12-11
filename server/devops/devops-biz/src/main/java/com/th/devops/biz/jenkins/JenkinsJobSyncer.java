@@ -2,11 +2,13 @@ package com.th.devops.biz.jenkins;
 
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.Pipeline;
+import com.th.devops.api.entity.Repo;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
 import com.th.devops.biz.config.DevopsProperties;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.PipelineMapper;
+import com.th.devops.biz.mapper.RepoMapper;
 import com.th.devops.biz.pipeline.PipelineSavedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +34,7 @@ public class JenkinsJobSyncer {
     private final JenkinsClient jenkinsClient;
     private final AppMapper appMapper;
     private final PipelineMapper pipelineMapper;
+    private final RepoMapper repoMapper;
     private final DevopsProperties properties;
 
     /**
@@ -76,6 +79,8 @@ public class JenkinsJobSyncer {
         params.put("APP_CODE", app.getCode());
         params.put("PIPELINE_CODE", pipeline.getCode());
         params.put("BRANCH", run.getBranch() == null ? "" : run.getBranch());
+        Repo repo = app.getRepoId() == null ? null : repoMapper.selectById(app.getRepoId());
+        params.put("GIT_URL", repo == null || repo.getUrl() == null ? "" : repo.getUrl());
         params.put("COMMIT_SHA", run.getCommitSha() == null ? "" : run.getCommitSha());
         params.put("TASKS", tasksJson == null ? "[]" : tasksJson);
         params.put("CALLBACK_URL", properties.getGatewayBaseUrl() + "/thops-devops/api/callback/stage");

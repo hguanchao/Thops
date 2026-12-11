@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+import java.util.Map;
+
 /**
  * 应用手动触发
  */
@@ -26,4 +28,7 @@ public class RunStartDTO {
 
     @Schema(description = "提交SHA，可选")
     private String commitSha;
+
+    @Schema(description = "运行级变量，优先级最高")
+    private Map<String, String> variables;
 }

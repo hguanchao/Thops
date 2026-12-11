@@ -137,7 +137,14 @@ export default function ReleaseDetailPage() {
             <div>运行：{trace.run ? `#${trace.run.id}` : "-"}</div>
             <div>触发人：{trace.triggerAccount ?? "-"}</div>
             <div>commit：{trace.commitSha ?? "-"}</div>
-            <div>审批记录：{trace.approvals.length} 条</div>
+            <div>
+              审批记录：
+              {trace.approvals.length === 0
+                ? "无"
+                : trace.approvals
+                    .map((item) => `L${item.level} 审批人#${item.approverId ?? "-"} 处理人#${item.handleUser ?? "-"}`)
+                    .join("；")}
+            </div>
           </Space>
         ),
       });
@@ -225,6 +232,7 @@ export default function ReleaseDetailPage() {
                       <StatusTag map={STAGE_STATUS} value={stage.status} />
                       <span style={{ color: "var(--th-text-muted)", fontSize: 12 }}>
                         {stage.duration ? `${stage.duration}s` : "-"}
+                        {stage.exitCode !== undefined && stage.exitCode !== null ? ` / exit ${stage.exitCode}` : ""}
                       </span>
                     </Space>
                     {stage.errorMsg && (
@@ -248,6 +256,8 @@ export default function ReleaseDetailPage() {
               { title: "类型", width: 90, render: (_, row) => APPROVAL_TYPE[row.type] ?? row.type },
               { title: "状态", width: 90, render: (_, row) => <StatusTag map={APPROVAL_STATUS} value={row.status} /> },
               { title: "渠道", width: 80, render: (_, row) => (row.channel === 1 ? "企微" : row.channel === 2 ? "钉钉" : row.channel === 0 ? "平台" : "-") },
+              { title: "审批人", dataIndex: "approverId", width: 100 },
+              { title: "处理人", dataIndex: "handleUser", width: 100 },
               { title: "意见", dataIndex: "comment", ellipsis: true },
               { title: "过期时间", dataIndex: "expireAt", width: 160 },
             ]}

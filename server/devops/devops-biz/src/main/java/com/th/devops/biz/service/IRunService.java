@@ -82,9 +82,10 @@ public interface IRunService {
      *
      * @param runId    运行id
      * @param stageKey 阶段标识
+     * @param taskKey  任务标识，可空
      * @param message  失败原因
      */
-    void gateFailed(Long runId, String stageKey, String message);
+    void gateFailed(Long runId, String stageKey, String taskKey, String message);
 
     /**
      * 取消运行（内部使用）

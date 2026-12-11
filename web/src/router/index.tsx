@@ -13,6 +13,7 @@ import LoginPage from "@/pages/Login";
 import NotifySettingsPage from "@/pages/NotifySettings";
 import PipelineDesignPage from "@/pages/PipelineDesign";
 import PipelinesPage from "@/pages/Pipelines";
+import ProjectsPage from "@/pages/Projects";
 import ReleasesPage from "@/pages/Releases";
 import ReleaseDetailPage from "@/pages/Releases/detail";
 import ReposPage from "@/pages/Repos";
@@ -42,6 +43,7 @@ export const router = createBrowserRouter([
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: "dashboard", element: <DashboardPage /> },
       { path: "repos", element: <ReposPage /> },
+      { path: "projects", element: <ProjectsPage /> },
       { path: "apps", element: <AppsPage /> },
       { path: "apps/:id", element: <AppDetailPage /> },
       { path: "pipelines", element: <PipelinesPage /> },

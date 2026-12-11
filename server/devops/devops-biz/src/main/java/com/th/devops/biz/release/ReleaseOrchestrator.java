@@ -1,6 +1,7 @@
 package com.th.devops.biz.release;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.th.common.core.utils.JsonUtil;
 import com.th.common.core.utils.StrUtil;
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.AppEnv;
@@ -27,6 +28,7 @@ import com.th.devops.biz.mapper.EnvMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
 import com.th.devops.biz.mapper.ReleaseStageMapper;
 import com.th.devops.biz.service.IDeployTargetService;
+import com.th.devops.biz.service.IEnvVariableService;
 import com.th.devops.biz.service.IGateService;
 import com.th.devops.biz.service.INotifyService;
 import com.th.devops.biz.util.LogUtil;
@@ -56,6 +58,7 @@ public class ReleaseOrchestrator {
     private final ArtifactMapper artifactMapper;
     private final DeployTargetMapper deployTargetMapper;
     private final IDeployTargetService deployTargetService;
+    private final IEnvVariableService envVariableService;
     private final ExecutorRegistry executorRegistry;
     private final IGateService gateService;
     private final INotifyService notifyService;
@@ -165,12 +168,20 @@ public class ReleaseOrchestrator {
             context.setTargetConfig(config);
             context.setDeployParams(params);
             context.setTaskParams(params);
+            context.setStrategy(release.getStrategy());
+            context.setEnvVars(envVariableService.resolvedValues(release.getEnvId()));
+            context.setSensitiveValues(envVariableService.secretValues(release.getEnvId()));
             StepExecutor executor = executorRegistry.get(pluginOf(target.getType()));
             StepResult result = executor.execute(context);
+            stage.setExitCode(result.getExitCode());
+            stage.setTargetState(targetState(release, artifact, target, params));
+            List<String> secrets = new java.util.ArrayList<>(sensitiveValues(params));
+            secrets.addAll(context.getSensitiveValues());
             finishStage(stage, result.isSuccess() ? StageStatusEnum.SUCCESS : StageStatusEnum.FAILED,
-                    result.getMessage(), result.getLog(), sensitiveValues(params));
+                    result.getMessage(), result.getLog(), secrets);
             return result;
         } catch (Exception e) {
+            stage.setExitCode(1);
             StepResult result = StepResult.fail(1, e.getMessage(), null);
             finishStage(stage, StageStatusEnum.FAILED, e.getMessage(), null);
             return result;
@@ -199,9 +210,28 @@ public class ReleaseOrchestrator {
         context.setTaskParams(taskParams);
         StepResult result = executorRegistry.get("http-check").execute(context);
         gateService.recordSmoke(release.getId(), result.isSuccess(), result.getLog());
+        stage.setExitCode(result.getExitCode());
         finishStage(stage, result.isSuccess() ? StageStatusEnum.SUCCESS : StageStatusEnum.FAILED,
                 result.getMessage(), result.getLog());
         return result;
+    }
+
+    /**
+     * 目标状态快照：记录实际部署目标与镜像，便于失败现场核对
+     */
+    private String targetState(Release release, Artifact artifact, DeployTarget target, Map<String, Object> params) {
+        Map<String, Object> state = new HashMap<>();
+        state.put("appId", release.getAppId());
+        state.put("envId", release.getEnvId());
+        state.put("targetId", target.getId());
+        state.put("targetType", target.getType());
+        state.put("image", artifact.getImage());
+        state.put("tag", artifact.getTag());
+        state.put("strategy", release.getStrategy());
+        state.put("namespace", params.get("namespace"));
+        state.put("workload", params.get("workload"));
+        state.put("container", params.get("container"));
+        return JsonUtil.toJson(state);
     }
 
     private void failRelease(Release release, ReleaseStage stage, String message) {
@@ -240,8 +270,10 @@ public class ReleaseOrchestrator {
         Artifact artifact = artifactMapper.selectById(release.getArtifactId());
         Map<String, Object> context = new HashMap<>();
         context.put("appName", app == null ? "-" : app.getCode() + " / " + app.getName());
+        context.put("pipelineName", "-");
         context.put("envName", env == null ? "-" : env.getName());
         context.put("statusText", statusText);
+        context.put("triggerAccount", release.getOperator() == null ? "-" : String.valueOf(release.getOperator()));
         context.put("duration", release.getDuration() == null ? "-" : release.getDuration() + "s");
         context.put("conclusion", artifact == null ? null : "制品 " + artifact.getTag());
         context.put("url", properties.getGatewayBaseUrl() + "/releases/" + release.getId());

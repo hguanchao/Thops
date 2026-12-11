@@ -39,6 +39,9 @@ public class StatVO {
     @Schema(description = "回滚次数")
     private Integer rollback;
 
+    @Schema(description = "发布平均耗时秒")
+    private Integer avgReleaseDuration;
+
     @Schema(description = "成功率")
     private Double successRate;
 

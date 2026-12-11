@@ -15,7 +15,7 @@ import {
   Tag,
   Tooltip,
 } from "antd";
-import { ArrowLeft, CheckCircle2, Code2, Plus, Save, Settings2, Trash2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Code2, Plus, Redo2, Save, Settings2, Trash2, Undo2 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import {
   addEdge,
@@ -72,6 +72,8 @@ export default function PipelineDesignPage() {
   const [envs, setEnvs] = useState<EnvVO[]>([]);
   const [nodes, setNodes, onNodesChange] = useNodesState<StageNode>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [history, setHistory] = useState<{ nodes: StageNode[]; edges: Edge[] }[]>([]);
+  const [future, setFuture] = useState<{ nodes: StageNode[]; edges: Edge[] }[]>([]);
   const [selectedId, setSelectedId] = useState<string>();
   const [variables, setVariables] = useState<VariableDef[]>([]);
   const [triggers, setTriggers] = useState<TriggerRule[]>([]);
@@ -106,6 +108,31 @@ export default function PipelineDesignPage() {
   const selectedNode = nodes.find((node) => node.id === selectedId);
   const selectedStage = selectedNode?.data.stage;
 
+  const pushHistory = useCallback(() => {
+    setHistory((current) => [...current.slice(-49), { nodes, edges }]);
+    setFuture([]);
+  }, [nodes, edges]);
+
+  const undo = () => {
+    const previous = history[history.length - 1];
+    if (!previous) return;
+    setFuture((current) => [{ nodes, edges }, ...current]);
+    setHistory((current) => current.slice(0, -1));
+    setNodes(previous.nodes);
+    setEdges(previous.edges);
+    setSelectedId(undefined);
+  };
+
+  const redo = () => {
+    const next = future[0];
+    if (!next) return;
+    setHistory((current) => [...current, { nodes, edges }]);
+    setFuture((current) => current.slice(1));
+    setNodes(next.nodes);
+    setEdges(next.edges);
+    setSelectedId(undefined);
+  };
+
   const pluginOptions = useMemo(
     () =>
       plugins
@@ -116,6 +143,7 @@ export default function PipelineDesignPage() {
 
   const updateStage = (patch: Partial<StageDef>) => {
     if (!selectedId) return;
+    pushHistory();
     setNodes((current) =>
       current.map((node) =>
         node.id === selectedId
@@ -143,12 +171,14 @@ export default function PipelineDesignPage() {
       if (exists) {
         return;
       }
+      pushHistory();
       setEdges((current) => addEdge({ ...connection, ...EDGE_STYLE }, current));
     },
-    [edges, setEdges],
+    [edges, setEdges, pushHistory],
   );
 
   const addStage = () => {
+    pushHistory();
     const key = `stage-${Date.now().toString(36)}`;
     const stage: StageDef = {
       key,
@@ -174,6 +204,7 @@ export default function PipelineDesignPage() {
 
   const removeStage = () => {
     if (!selectedId) return;
+    pushHistory();
     setNodes((current) => current.filter((node) => node.id !== selectedId));
     setEdges((current) => current.filter((edge) => edge.source !== selectedId && edge.target !== selectedId));
     setSelectedId(undefined);
@@ -264,6 +295,12 @@ export default function PipelineDesignPage() {
         <Button icon={<Plus size={14} />} onClick={addStage}>
           新增阶段
         </Button>
+        <Tooltip title="撤销">
+          <Button icon={<Undo2 size={14} />} disabled={history.length === 0} onClick={undo} />
+        </Tooltip>
+        <Tooltip title="重做">
+          <Button icon={<Redo2 size={14} />} disabled={future.length === 0} onClick={redo} />
+        </Tooltip>
         <Button icon={<Code2 size={14} />} onClick={() => setVariablesOpen(true)}>
           变量
         </Button>
@@ -315,6 +352,7 @@ export default function PipelineDesignPage() {
                     const next = event.target.value;
                     if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/.test(next) && next !== "") return;
                     const oldId = selectedId!;
+                    pushHistory();
                     setSelectedId(next);
                     setNodes((current) =>
                       current.map((node) =>

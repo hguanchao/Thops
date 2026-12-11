@@ -61,6 +61,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -93,6 +97,8 @@ public class RunOrchestrator {
     private final DevopsProperties properties;
     private final ApplicationEventPublisher eventPublisher;
     private final ExecutorService stageExecutor;
+
+    private final ExecutorService taskExecutor = Executors.newVirtualThreadPerTaskExecutor();
 
     private final Map<Long, ReentrantLock> locks = new ConcurrentHashMap<>();
 
@@ -340,7 +346,13 @@ public class RunOrchestrator {
             deployParams = parseMap(appEnv.getDeployParams());
         }
         Map<String, String> vars = variables(run);
-        List<String> secrets = secretValues(run);
+        List<String> secrets = new ArrayList<>(secretValues(run));
+        Long deployEnvId = type == StageTypeEnum.DEPLOY_NON_PROD ? stageEnvId(run, stage) : null;
+        Map<String, String> envVars = deployEnvId == null ? Map.of()
+                : envVariableService.resolvedValues(deployEnvId);
+        if (deployEnvId != null) {
+            secrets.addAll(envVariableService.secretValues(deployEnvId));
+        }
         List<RunTask> tasks = runTaskMapper.selectList(Wrappers.<RunTask>lambdaQuery()
                 .eq(RunTask::getStageId, stage.getId()).orderByAsc(RunTask::getId));
         boolean stageFailed = false;
@@ -356,6 +368,9 @@ public class RunOrchestrator {
             context.setTargetConfig(targetConfig);
             context.setDeployParams(deployParams);
             context.setTaskParams(variableResolver.resolveParams(parseMap(task.getParams()), vars));
+            context.setEnvVars(envVars);
+            context.setSensitiveValues(secrets);
+            context.setStrategy(1);
             if (artifact != null) {
                 context.setImage(artifact.getImage());
                 context.setTag(artifact.getTag());
@@ -363,7 +378,8 @@ public class RunOrchestrator {
             StepResult result;
             try {
                 StepExecutor executor = executorRegistry.get(task.getPlugin());
-                result = executor.execute(context);
+                int timeout = taskTimeout(run, stage.getStageKey(), task.getTaskKey());
+                result = executeWithTimeout(executor, context, timeout);
             } catch (Exception e) {
                 result = StepResult.fail(1, e.getMessage(), null);
             }
@@ -566,6 +582,16 @@ public class RunOrchestrator {
         Pipeline pipeline = pipelineMapper.selectById(run.getPipelineId());
         PipelineDefinition definition = parseDefinition(run.getDefinition());
         Map<String, String> runVars = new HashMap<>();
+        if (StrUtil.isNotBlank(run.getVariables())) {
+            try {
+                Map<String, String> userVars = JsonUtil.toBean(run.getVariables(), Map.class);
+                if (userVars != null) {
+                    runVars.putAll(userVars);
+                }
+            } catch (Exception e) {
+                log.warn("Invalid run variables, runId={}", run.getId(), e);
+            }
+        }
         runVars.put("APP_CODE", app == null ? "" : app.getCode());
         runVars.put("PIPELINE_CODE", pipeline == null ? "" : pipeline.getCode());
         runVars.put("BRANCH", run.getBranch() == null ? "" : run.getBranch());
@@ -603,6 +629,34 @@ public class RunOrchestrator {
 
     private boolean stageContinue(Run run, String stageKey) {
         return continueOnFail(stageDefs(parseDefinition(run.getDefinition())).get(stageKey));
+    }
+
+    private int taskTimeout(Run run, String stageKey, String taskKey) {
+        StageDef stageDef = stageDefs(parseDefinition(run.getDefinition())).get(stageKey);
+        if (stageDef == null || stageDef.getTasks() == null) {
+            return 0;
+        }
+        TaskDef task = stageDef.getTasks().stream()
+                .filter(item -> taskKey.equals(item.getKey()))
+                .findFirst().orElse(null);
+        return task == null || task.getTimeout() == null ? 0 : task.getTimeout();
+    }
+
+    private StepResult executeWithTimeout(StepExecutor executor, StepContext context, int timeoutSeconds) {
+        if (timeoutSeconds <= 0) {
+            return executor.execute(context);
+        }
+        Future<StepResult> future = taskExecutor.submit(() -> executor.execute(context));
+        try {
+            return future.get(timeoutSeconds, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            return StepResult.fail(124, "任务执行超时（" + timeoutSeconds + "秒）",
+                    String.join("\n", context.getLogs()));
+        } catch (Exception e) {
+            future.cancel(true);
+            return StepResult.fail(1, "任务执行失败：" + e.getMessage(), String.join("\n", context.getLogs()));
+        }
     }
 
     private boolean taskContinue(Run run, String stageKey, String taskKey) {

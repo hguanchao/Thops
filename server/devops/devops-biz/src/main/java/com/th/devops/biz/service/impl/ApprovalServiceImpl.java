@@ -30,6 +30,7 @@ import com.th.devops.biz.approval.ApprovalHandleResult;
 import com.th.devops.biz.approval.ApprovalResolvedEvent;
 import com.th.devops.biz.config.DevopsProperties;
 import com.th.devops.biz.constant.DevopsConst;
+import com.th.devops.biz.insight.AuditService;
 import com.th.devops.biz.mapper.ApprovalMapper;
 import com.th.devops.biz.service.IApprovalService;
 import com.th.devops.biz.service.INotifyService;
@@ -58,6 +59,7 @@ public class ApprovalServiceImpl implements IApprovalService {
     private final ApprovalCardSender cardSender;
     private final ApplicationEventPublisher eventPublisher;
     private final INotifyService notifyService;
+    private final AuditService auditService;
     private final DevopsProperties properties;
     private final com.th.devops.biz.mapper.EnvMapper envMapper;
 
@@ -148,7 +150,15 @@ public class ApprovalServiceImpl implements IApprovalService {
         if (!CryptoUtil.signatureEquals(expected, sign)) {
             throw new AuthException(HttpStatus.UN_AUTHORIZED, "审批回调签名校验失败");
         }
-        return decide(approvalId, action, channelEnum, userId, null, comment);
+        ApprovalHandleResult result = decide(approvalId, action, channelEnum, userId, null, comment);
+        if (result.success()) {
+            Map<String, Object> detail = new java.util.HashMap<>();
+            detail.put("channel", channelEnum.name());
+            detail.put("action", action);
+            detail.put("comment", comment);
+            auditService.record(action, "approval", approvalId, null, detail);
+        }
+        return result;
     }
 
     @Override

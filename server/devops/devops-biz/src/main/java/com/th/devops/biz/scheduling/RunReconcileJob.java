@@ -6,6 +6,7 @@ import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
+import com.th.devops.api.entity.RunTask;
 import com.th.devops.api.enums.StageStatusEnum;
 import com.th.devops.biz.constant.DevopsConst;
 import com.th.devops.biz.jenkins.JenkinsClient;
@@ -13,6 +14,7 @@ import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.RunMapper;
 import com.th.devops.biz.mapper.RunStageMapper;
+import com.th.devops.biz.mapper.RunTaskMapper;
 import com.th.devops.biz.release.RunOrchestrator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +35,7 @@ import java.util.List;
 public class RunReconcileJob {
 
     private final RunStageMapper runStageMapper;
+    private final RunTaskMapper runTaskMapper;
     private final RunMapper runMapper;
     private final AppMapper appMapper;
     private final PipelineMapper pipelineMapper;
@@ -100,6 +103,8 @@ public class RunReconcileJob {
                 stage.setErrorMsg("Jenkins 构建结果：" + result);
             }
             runStageMapper.updateById(stage);
+            finishTasks(stage, success ? StageStatusEnum.SUCCESS : StageStatusEnum.FAILED,
+                    success ? 0 : 1, success ? null : "Jenkins 构建结果：" + result);
             orchestrator.onStageFinished(run.getId());
             return;
         }
@@ -115,7 +120,25 @@ public class RunReconcileJob {
         stage.setDuration(duration(stage.getStartedAt(), stage.getFinishedAt()));
         stage.setErrorMsg(message);
         runStageMapper.updateById(stage);
+        finishTasks(stage, StageStatusEnum.FAILED, 1, message);
         orchestrator.onStageFinished(runId);
+    }
+
+    private void finishTasks(RunStage stage, StageStatusEnum status, Integer exitCode, String message) {
+        List<RunTask> tasks = runTaskMapper.selectList(Wrappers.<RunTask>lambdaQuery()
+                .eq(RunTask::getStageId, stage.getId())
+                .eq(RunTask::getStatus, StageStatusEnum.RUNNING.getCode()));
+        Date now = new Date();
+        for (RunTask task : tasks) {
+            task.setStatus(status.getCode());
+            task.setExitCode(exitCode);
+            task.setFinishedAt(now);
+            task.setDuration(duration(task.getStartedAt(), now));
+            if (message != null) {
+                task.setLogSegment(message);
+            }
+            runTaskMapper.updateById(task);
+        }
     }
 
     private Integer duration(Date start, Date end) {

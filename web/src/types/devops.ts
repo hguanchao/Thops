@@ -330,6 +330,8 @@ export interface ReleaseStageVO {
   startedAt?: string;
   finishedAt?: string;
   duration?: number;
+  exitCode?: number;
+  targetState?: string;
   errorMsg?: string;
   logSegment?: string;
 }
@@ -492,6 +494,7 @@ export interface StatVO {
   releaseTotal: number;
   releaseFail: number;
   rollback: number;
+  avgReleaseDuration: number;
   successRate: number;
   releaseFailRate: number;
 }

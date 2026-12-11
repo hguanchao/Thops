@@ -21,13 +21,24 @@ export default function ArtifactsPage() {
   const [apps, setApps] = useState<AppVO[]>([]);
   const [appId, setAppId] = useState<string | undefined>(params.get("appId") ?? undefined);
   const [promoted, setPromoted] = useState<number>();
+  const [branch, setBranch] = useState("");
+  const [startTime, setStartTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [detail, setDetail] = useState<ArtifactDetailVO>();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const load = async (page = current, pageSize = size) => {
     setLoading(true);
     try {
-      const data = await pageArtifacts({ current: page, size: pageSize, appId, promoted });
+      const data = await pageArtifacts({
+        current: page,
+        size: pageSize,
+        appId,
+        promoted,
+        branch: branch || undefined,
+        startTime: startTime || undefined,
+        endTime: endTime || undefined,
+      });
       setRows(data.records);
       setTotal(data.total);
     } catch (error) {
@@ -101,6 +112,25 @@ export default function ArtifactsPage() {
           value={appId}
           onChange={setAppId}
           options={apps.map((item) => ({ value: item.id, label: `${item.name}（${item.code}）` }))}
+        />
+        <Input
+          style={{ width: 160 }}
+          allowClear
+          placeholder="分支"
+          value={branch}
+          onChange={(event) => setBranch(event.target.value)}
+        />
+        <Input
+          style={{ width: 150 }}
+          type="date"
+          value={startTime}
+          onChange={(event) => setStartTime(event.target.value)}
+        />
+        <Input
+          style={{ width: 150 }}
+          type="date"
+          value={endTime}
+          onChange={(event) => setEndTime(event.target.value)}
         />
         <Select
           style={{ width: 150 }}

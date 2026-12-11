@@ -150,6 +150,9 @@ export default function AppDetailPage() {
   );
 
   const openTrigger = () => {
+    if (app?.repoId && branches.length === 0) {
+      void loadBranches();
+    }
     triggerForm.resetFields();
     triggerForm.setFieldsValue({
       pipelineId: app?.mainPipelineId ?? pipelines[0]?.id,
@@ -162,7 +165,9 @@ export default function AppDetailPage() {
   const doTrigger = async () => {
     const values = await triggerForm.validateFields();
     try {
-      const runId = await triggerApp({ appId: id, ...values });
+      const { variablesText, ...rest } = values;
+      const variables = variablesText ? JSON.parse(variablesText) : undefined;
+      const runId = await triggerApp({ appId: id, ...rest, variables });
       message.success("构建已触发");
       setTriggerOpen(false);
       window.location.href = `/runs/${runId}`;
@@ -522,13 +527,21 @@ export default function AppDetailPage() {
             <Select options={pipelines.map((item) => ({ value: item.id, label: `${item.name}（v${item.currentVersion}）` }))} />
           </Form.Item>
           <Form.Item name="branch" label="分支">
-            <Input placeholder={app?.defaultBranch ?? "main"} />
+            <Select
+              showSearch
+              allowClear
+              placeholder={app?.defaultBranch ?? "main"}
+              options={branches.map((item) => ({ value: item, label: item }))}
+            />
           </Form.Item>
           <Form.Item name="envId" label="环境（含部署阶段时选择）">
             <Select
               allowClear
               options={appEnvs.map((item) => ({ value: item.envId, label: item.envName ?? item.envCode }))}
             />
+          </Form.Item>
+          <Form.Item name="variablesText" label="运行变量 JSON（可选）" extra='例如 {"REGION":"sh"}'>
+            <Input.TextArea rows={3} placeholder='{"REGION":"sh"}' />
           </Form.Item>
         </Form>
       </Modal>

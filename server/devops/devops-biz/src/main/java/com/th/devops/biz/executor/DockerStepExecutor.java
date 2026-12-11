@@ -60,6 +60,10 @@ public class DockerStepExecutor implements StepExecutor {
             runCommand.add("-v");
             runCommand.add(volume);
         }
+        for (Map.Entry<String, String> entry : context.getEnvVars().entrySet()) {
+            runCommand.add("-e");
+            runCommand.add(entry.getKey() + "=" + entry.getValue());
+        }
         Object envParams = extra.get("env");
         if (envParams instanceof Map<?, ?> envMap) {
             for (Map.Entry<?, ?> entry : envMap.entrySet()) {

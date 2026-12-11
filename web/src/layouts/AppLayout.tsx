@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   Boxes,
+  FolderKanban,
   GitBranch,
   ListChecks,
   LayoutDashboard,
@@ -31,6 +32,7 @@ interface MenuItem {
 const MENUS: MenuItem[] = [
   { key: "/dashboard", label: "工作台", icon: <LayoutDashboard size={15} /> },
   { key: "/repos", label: "代码源", icon: <GitBranch size={15} />, perm: "thops:repo:pageList" },
+  { key: "/projects", label: "项目", icon: <FolderKanban size={15} />, perm: "thops:project:pageList" },
   { key: "/apps", label: "应用", icon: <Boxes size={15} />, perm: "thops:app:pageList" },
   { key: "/pipelines", label: "流水线", icon: <Workflow size={15} />, perm: "thops:pipeline:pageList" },
   { key: "/runs", label: "运行", icon: <PlayCircle size={15} />, perm: "thops:run:pageList" },

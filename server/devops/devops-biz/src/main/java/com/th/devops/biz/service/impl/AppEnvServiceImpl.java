@@ -114,7 +114,14 @@ public class AppEnvServiceImpl extends ServiceImpl<AppEnvMapper, AppEnv> impleme
         if (CollUtil.isEmpty(ids)) {
             throw new ServiceException("请选择要删除的绑定");
         }
-        return removeByIds(ids);
+        List<AppEnv> bindings = listByIds(ids);
+        boolean removed = removeByIds(ids);
+        if (removed) {
+            for (AppEnv binding : bindings) {
+                auditService.record("deleted", "appEnv", binding.getId(), binding, null);
+            }
+        }
+        return removed;
     }
 
     @Override

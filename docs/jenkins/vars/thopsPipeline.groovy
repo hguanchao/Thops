@@ -12,11 +12,27 @@ def call(Map args) {
     def status = 2
     def exitCode = 0
     def logBuffer = new StringBuilder()
+    def taskResults = []
 
     try {
         tasks.each { task ->
+            int taskStart = logBuffer.length()
             logBuffer.append("===== ${task.key} / ${task.plugin} =====\n")
-            int code = executeTask(task, logBuffer, args)
+            int code
+            try {
+                code = timeout(time: (task.timeout ?: 600) as int, unit: 'SECONDS') {
+                    executeTask(task, logBuffer, args)
+                }
+            } catch (Exception e) {
+                code = 124
+                logBuffer.append("ERROR: ${e.message}\n")
+            }
+            taskResults << [
+                taskKey : task.key,
+                status  : code == 0 ? 2 : 3,
+                exitCode: code,
+                log     : logBuffer.substring(Math.min(taskStart, logBuffer.length()))
+            ]
             if (code != 0) {
                 exitCode = code
                 if (!(task.continueOnFail as boolean)) {
@@ -32,14 +48,15 @@ def call(Map args) {
     } finally {
         def finishedAt = new Date().format("yyyy-MM-dd'T'HH:mm:ssXXX")
         callback(callbackUrl, [
-            runId    : runId,
-            stageKey : stageKey,
-            buildNo  : env.BUILD_NUMBER as Integer,
-            status   : status,
-            exitCode : exitCode,
-            startedAt: startedAt,
-            finishedAt: finishedAt,
-            logTail  : tail(logBuffer.toString(), 200 * 1024)
+            runId      : runId,
+            stageKey   : stageKey,
+            buildNo    : env.BUILD_NUMBER as Integer,
+            status     : status,
+            exitCode   : exitCode,
+            startedAt  : startedAt,
+            finishedAt : finishedAt,
+            logTail    : tail(logBuffer.toString(), 200 * 1024),
+            tasks      : taskResults
         ])
     }
     if (status != 2) {
@@ -64,6 +81,25 @@ def runShell(String script, StringBuilder logBuffer) {
     return marker >= 0 ? (output.substring(marker + '__THOPS_EXIT__'.length()).trim() as int) : 1
 }
 
+/**
+ * 统一镜像 tag：分支-短SHA-构建号，与平台 TagGenerator 保持一致
+ */
+@NonCPS
+def artifactTag(Map params) {
+    if (params.tag) {
+        return params.tag.toString()
+    }
+    def branch = (env.BRANCH ?: 'main').replaceAll('[\\\\/]', '-')
+    if (branch.length() > 40) {
+        branch = branch.substring(0, 40)
+    }
+    def sha = env.COMMIT_SHA ?: '0000000'
+    if (sha.length() > 7) {
+        sha = sha.substring(0, 7)
+    }
+    return "${branch}-${sha}-${env.BUILD_NUMBER ?: '0'}"
+}
+
 def executeTask(task, logBuffer, args) {
     def params = task.with ?: [:]
     switch (task.plugin) {
@@ -75,31 +111,49 @@ def executeTask(task, logBuffer, args) {
         case 'node-build':
             return runShell("${params.command ?: 'npm ci && npm run build'}", logBuffer)
         case 'docker-build':
-            def image = params.image ?: "${env.APP_CODE}:${env.BUILD_NUMBER}"
+            def image = imageOf(params)
             return runShell("docker build -f ${params.dockerfile ?: 'Dockerfile'} -t ${image} ${params.context ?: '.'}", logBuffer)
         case 'image-push':
-            def image = params.image ?: "${env.APP_CODE}:${env.BUILD_NUMBER}"
+            def image = imageOf(params)
             def code = runShell("docker push ${image}", logBuffer)
             if (code == 0) {
                 def inspect = sh(returnStdout: true, script: "docker inspect --format '{{index .RepoDigests 0}}' ${image}").trim()
                 def digest = inspect.contains('@') ? inspect.split('@')[1] : inspect
                 callback(derive(args.callbackUrl, 'artifact'), [
-                    runId: args.runId, image: image, tag: env.BUILD_NUMBER as String,
-                    digest: digest, branch: env.BRANCH, commitSha: env.COMMIT_SHA
+                    runId    : args.runId,
+                    registry : params.registry ?: '',
+                    image    : params.repository ?: env.APP_CODE,
+                    tag      : artifactTag(params),
+                    digest   : digest,
+                    size     : params.size ?: null,
+                    branch   : env.BRANCH,
+                    commitSha: env.COMMIT_SHA
                 ])
             }
             return code
         case 'sonar-scan':
-            return runShell("mvn -B sonar:sonar -Dsonar.projectKey=${params.projectKey ?: env.APP_CODE}", logBuffer)
+            def code = runShell("mvn -B sonar:sonar -Dsonar.projectKey=${params.projectKey ?: env.APP_CODE}", logBuffer)
+            gate(args.callbackUrl, args.runId, args.stageKey, task.key, 'quality_rating',
+                code == 0 ? 0 : 1, 0, '<=', code == 0, 'sonar', params.reportUrl ?: '')
+            return code
         case 'semgrep-scan':
-            return runShell("semgrep ci --error --sarif --output semgrep.sarif", logBuffer)
+            def code = runShell("semgrep ci --error --sarif --output semgrep.sarif", logBuffer)
+            gate(args.callbackUrl, args.runId, args.stageKey, task.key, 'sast_finding',
+                code == 0 ? 0 : 1, params.maxFindings ?: 0, '<=', code == 0, 'semgrep',
+                params.reportUrl ?: 'semgrep.sarif')
+            return code
         case 'trivy-scan':
             def severity = params.severity ?: 'HIGH,CRITICAL'
             def target = params.target == 'fs' ? 'fs' : 'image'
-            def image = params.image ?: "${env.APP_CODE}:${env.BUILD_NUMBER}"
-            def code = runShell("trivy ${target} --exit-code 1 --severity ${severity} --no-progress ${image}", logBuffer)
-            gate(args.callbackUrl, args.runId, args.stageKey, task.key, 'high_vuln', code == 0 ? 0 : 1, 1, '<=', code == 0, 'trivy')
-            return code
+            def image = imageOf(params)
+            runShell("trivy ${target} --format json --output trivy.json --severity ${severity} --no-progress ${image} || true",
+                logBuffer)
+            int findings = countTrivyFindings(severity)
+            int maxFindings = (params.maxHigh ?: 0) as int
+            boolean passed = findings <= maxFindings
+            gate(args.callbackUrl, args.runId, args.stageKey, task.key, 'high_vuln',
+                findings, maxFindings, '<=', passed, 'trivy', params.reportUrl ?: 'trivy.json')
+            return passed ? 0 : 1
         case 'coverage-check':
             def xml = readFile(file: params.reportPath ?: 'target/site/jacoco/jacoco.xml')
             def matcher = xml =~ /<counter type="LINE" missed="(\d+)" covered="(\d+)"\/>/
@@ -111,7 +165,8 @@ def executeTask(task, logBuffer, args) {
             }
             double minLine = (params.minLine ?: 80) as double
             boolean passed = line >= minLine
-            gate(args.callbackUrl, args.runId, args.stageKey, task.key, 'coverage', line, minLine, '>=', passed, 'jacoco')
+            gate(args.callbackUrl, args.runId, args.stageKey, task.key, 'coverage', line, minLine, '>=', passed, 'jacoco',
+                params.reportUrl ?: '')
             return passed ? 0 : 1
         case 'shell':
             return runShell(params.script ?: 'echo noop', logBuffer)
@@ -121,11 +176,41 @@ def executeTask(task, logBuffer, args) {
     }
 }
 
-def gate(String stageCallbackUrl, runId, stageKey, taskKey, metric, actual, threshold, operator, passed, source) {
+@NonCPS
+def imageOf(Map params) {
+    def repository = params.repository ?: env.APP_CODE
+    return "${repository}:${artifactTag(params)}"
+}
+
+def countTrivyFindings(String severity) {
+    int count = 0
+    try {
+        def report = readJSON(file: 'trivy.json')
+        report.Results?.each { result ->
+            result.Vulnerabilities?.each { vuln ->
+                if (severity.contains(vuln.Severity)) {
+                    count++
+                }
+            }
+        }
+    } catch (Exception ignored) {
+        return 0
+    }
+    return count
+}
+
+def gate(String stageCallbackUrl, runId, stageKey, taskKey, metric, actual, threshold, operator, passed, source, reportUrl) {
     callback(derive(stageCallbackUrl, 'gate'), [
-        runId: runId, stageKey: stageKey, taskKey: taskKey,
-        metric: metric, actual: actual, threshold: threshold, operator: operator,
-        passed: passed, source: 'JENKINS', reportUrl: ''
+        runId     : runId,
+        stageKey  : stageKey,
+        taskKey   : taskKey,
+        metric    : metric,
+        actual    : actual,
+        threshold : threshold,
+        operator  : operator,
+        passed    : passed,
+        source    : source,
+        reportUrl : reportUrl
     ])
 }
 

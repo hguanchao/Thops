@@ -130,7 +130,8 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         }
         String branch = StrUtil.isBlank(body.getBranch()) ? app.getDefaultBranch() : body.getBranch();
         return createRun(app, pipeline, TriggerTypeEnum.MANUAL.getCode(), AuthUtil.getUserId(),
-                AuthUtil.getAccount(), branch, body.getEnvId(), body.getCommitSha(), null, null);
+                AuthUtil.getAccount(), branch, body.getEnvId(), body.getCommitSha(), null, null,
+                body.getVariables());
     }
 
     @Override
@@ -151,19 +152,19 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         Long exists = count(Wrappers.<Run>lambdaQuery()
                 .eq(Run::getPipelineId, pipeline.getId())
                 .eq(Run::getCommitSha, event.getCommitSha())
-                .eq(Run::getTriggerType, event.getTriggerType())) > 0
+                .in(Run::getTriggerType, 1, 2, 4)) > 0
                 ? -1L : null;
         if (exists != null) {
             return null;
         }
         return createRun(app, pipeline, event.getTriggerType(), null, event.getAuthor(),
                 event.getTag() != null ? event.getTag() : event.getBranch(), deployEnvId,
-                event.getCommitSha(), event.getCommitMessage(), event.getDeliveryId());
+                event.getCommitSha(), event.getCommitMessage(), event.getDeliveryId(), null);
     }
 
     private Long createRun(App app, Pipeline pipeline, Integer triggerType, Long triggerUser,
                            String triggerAccount, String branch, Long envId, String commitSha,
-                           String commitMessage, String deliveryId) {
+                           String commitMessage, String deliveryId, Map<String, String> runVariables) {
         IPipelineService.PipelineVersionDefinition versionDefinition =
                 pipelineService.getDefinition(pipeline.getId(), null);
         PipelineDefinition definition = versionDefinition.definition();
@@ -192,6 +193,9 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         run.setEnvId(effectiveEnvId);
         run.setStatus(RunStatusEnum.QUEUED.getCode());
         run.setDefinition(JsonUtil.toJson(definition));
+        if (runVariables != null && !runVariables.isEmpty()) {
+            run.setVariables(JsonUtil.toJson(runVariables));
+        }
         run.setQueuedAt(new Date());
         run.setDeliveryId(deliveryId);
         save(run);
@@ -455,7 +459,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
     }
 
     @Override
-    public void gateFailed(Long runId, String stageKey, String message) {
+    public void gateFailed(Long runId, String stageKey, String taskKey, String message) {
         Run run = requireRun(runId);
         RunStage stage = runStageMapper.selectOne(Wrappers.<RunStage>lambdaQuery()
                 .eq(RunStage::getRunId, runId).eq(RunStage::getStageKey, stageKey).last("limit 1"));
@@ -463,7 +467,8 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
             return;
         }
         boolean stageContinue = stageContinueOnFail(run, stageKey);
-        if (!stageContinue) {
+        boolean taskContinue = StrUtil.isNotBlank(taskKey) && taskContinueOnFail(run, stageKey, taskKey);
+        if (!stageContinue && !taskContinue) {
             stage.setStatus(StageStatusEnum.FAILED.getCode());
             stage.setFinishedAt(new Date());
             stage.setDuration(duration(stage.getStartedAt(), stage.getFinishedAt()));
@@ -471,6 +476,22 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
             runStageMapper.updateById(stage);
         }
         orchestrator.onStageFinished(runId);
+    }
+
+    private boolean taskContinueOnFail(Run run, String stageKey, String taskKey) {
+        PipelineDefinition definition = parseDefinition(run.getDefinition());
+        if (definition.getStages() == null) {
+            return false;
+        }
+        StageDef stage = definition.getStages().stream()
+                .filter(item -> stageKey.equals(item.getKey()))
+                .findFirst().orElse(null);
+        if (stage == null || stage.getTasks() == null) {
+            return false;
+        }
+        return stage.getTasks().stream()
+                .filter(task -> taskKey.equals(task.getKey()))
+                .anyMatch(task -> Boolean.TRUE.equals(task.getContinueOnFail()));
     }
 
     @Override

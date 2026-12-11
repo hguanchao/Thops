@@ -25,6 +25,7 @@ export default function NotifySettingsPage() {
   const [loading, setLoading] = useState(false);
   const [event, setEvent] = useState<number>();
   const [status, setStatus] = useState<number>();
+  const [channelId, setChannelId] = useState<string>();
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<NotifyChannelVO>();
   const [form] = Form.useForm();
@@ -40,7 +41,7 @@ export default function NotifySettingsPage() {
   const loadRecords = async (page = current, pageSize = size) => {
     setLoading(true);
     try {
-      const data = await pageNotifyRecords({ current: page, size: pageSize, event, status });
+      const data = await pageNotifyRecords({ current: page, size: pageSize, event, status, channelId });
       setRecords(data.records);
       setTotal(data.total);
     } catch (error) {
@@ -58,7 +59,7 @@ export default function NotifySettingsPage() {
     void loadRecords(1);
     setCurrent(1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event, status]);
+  }, [event, status, channelId]);
 
   const openChannel = (channel?: NotifyChannelVO) => {
     setEditing(channel);
@@ -185,6 +186,14 @@ export default function NotifySettingsPage() {
                     value={status}
                     onChange={setStatus}
                     options={Object.entries(NOTIFY_STATUS).map(([value, meta]) => ({ value: Number(value), label: meta.text }))}
+                  />
+                  <Select
+                    style={{ width: 180 }}
+                    allowClear
+                    placeholder="渠道"
+                    value={channelId}
+                    onChange={setChannelId}
+                    options={channels.map((item) => ({ value: item.id, label: item.name }))}
                   />
                   <Button onClick={() => void loadRecords(1)}>查询</Button>
                 </Space>

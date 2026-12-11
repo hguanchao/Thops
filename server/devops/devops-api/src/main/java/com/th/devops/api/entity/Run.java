@@ -53,6 +53,11 @@ public class Run extends BaseEntity {
      */
     private String definition;
 
+    /**
+     * 运行级变量 JSON
+     */
+    private String variables;
+
     private Integer buildNo;
 
     private Date queuedAt;

@@ -38,6 +38,9 @@ public class StatExportRow {
     @ExcelProperty("回滚次数")
     private Integer rollback;
 
+    @ExcelProperty("发布平均耗时(秒)")
+    private Integer avgReleaseDuration;
+
     @ExcelProperty("成功率")
     private Double successRate;
 

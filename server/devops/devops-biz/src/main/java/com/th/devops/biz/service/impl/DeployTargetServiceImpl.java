@@ -23,6 +23,7 @@ import com.th.devops.biz.insight.AuditService;
 import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.DeployTargetMapper;
 import com.th.devops.biz.service.IDeployTargetService;
+import com.th.devops.biz.util.KubeConfigUtil;
 import com.th.devops.biz.util.MaskUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,11 @@ import org.springframework.stereotype.Service;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -82,7 +88,10 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
         target.setStatus(body.getStatus() == null ? 1 : body.getStatus());
         boolean isSuccess = saveOrUpdate(target);
         if (isSuccess) {
-            auditService.record("save", "deployTarget", target.getId(), existing,
+            Object before = existing == null ? null : Map.of("envId", existing.getEnvId(),
+                    "name", existing.getName(), "type", existing.getType(),
+                    "config", MaskUtil.maskConfig(decryptConfig(existing)));
+            auditService.record("save", "deployTarget", target.getId(), before,
                     Map.of("envId", target.getEnvId(), "name", target.getName(),
                             "type", target.getType(), "config", MaskUtil.maskConfig(config)));
         }
@@ -107,7 +116,16 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
         if (count > 0) {
             throw new ServiceException("部署目标已被应用环境使用，请先解绑");
         }
-        return removeByIds(ids);
+        List<DeployTarget> targets = listByIds(ids);
+        boolean removed = removeByIds(ids);
+        if (removed) {
+            for (DeployTarget target : targets) {
+                auditService.record("deleted", "deployTarget", target.getId(),
+                        Map.of("envId", target.getEnvId(), "name", target.getName(), "type", target.getType(),
+                                "config", MaskUtil.maskConfig(decryptConfig(target))), null);
+            }
+        }
+        return removed;
     }
 
     @Override
@@ -135,11 +153,15 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
                     }
                 }
                 case K8S -> {
-                    String kubeconfig = String.valueOf(config.get("kubeconfig"));
-                    if (!kubeconfig.contains("clusters:") || !kubeconfig.contains("server:")) {
-                        throw new ServiceException("kubeconfig 内容不完整");
+                    Path kubeconfig = KubeConfigUtil.write(config);
+                    if (kubeconfig == null) {
+                        throw new ServiceException("kubeconfig 或 inCluster 未配置");
                     }
-                    probeKubectl(kubeconfig);
+                    try {
+                        probeKubectl(kubeconfig);
+                    } finally {
+                        Files.deleteIfExists(kubeconfig);
+                    }
                 }
             }
             vo.setPassed(true);
@@ -170,14 +192,20 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
         }
         switch (type) {
             case SSH -> {
-                require(config, "host");
-                require(config, "username");
-                if (StrUtil.isBlank(str(config.get("password"))) && StrUtil.isBlank(str(config.get("privateKey")))) {
-                    throw new ServiceException("SSH 目标需要密码或私钥");
+                List<Map<String, Object>> hosts = sshHosts(config);
+                if (hosts.isEmpty()) {
+                    throw new ServiceException("SSH 目标未配置主机");
+                }
+                for (Map<String, Object> host : hosts) {
+                    validateSshHost(host);
                 }
             }
             case DOCKER -> require(config, "host");
-            case K8S -> require(config, "kubeconfig");
+            case K8S -> {
+                if (StrUtil.isBlank(str(config.get("kubeconfig"))) && !KubeConfigUtil.inCluster(config)) {
+                    throw new ServiceException("K8s 目标需要 kubeconfig 或 inCluster=true");
+                }
+            }
         }
     }
 
@@ -192,23 +220,31 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
     }
 
     private void probeSsh(Map<String, Object> config) throws Exception {
+        List<Map<String, Object>> hosts = sshHosts(config);
+        if (hosts.isEmpty()) {
+            throw new ServiceException("SSH 目标未配置主机");
+        }
+        for (Map<String, Object> host : hosts) {
+            connectSsh(host);
+        }
+    }
+
+    private void connectSsh(Map<String, Object> host) throws Exception {
         com.jcraft.jsch.JSch jsch = new com.jcraft.jsch.JSch();
-        String privateKey = config.get("privateKey") == null ? null : String.valueOf(config.get("privateKey"));
-        String passphrase = config.get("passphrase") == null ? null : String.valueOf(config.get("passphrase"));
+        String privateKey = str(host.get("privateKey"));
+        String passphrase = str(host.get("passphrase"));
         if (StrUtil.isNotBlank(privateKey)) {
             if (privateKey.contains("BEGIN")) {
-                jsch.addIdentity("thops-key", privateKey.getBytes(java.nio.charset.StandardCharsets.UTF_8), null,
-                        StrUtil.isBlank(passphrase) ? null
-                                : passphrase.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                jsch.addIdentity("thops-key", privateKey.getBytes(StandardCharsets.UTF_8), null,
+                        StrUtil.isBlank(passphrase) ? null : passphrase.getBytes(StandardCharsets.UTF_8));
             } else {
                 jsch.addIdentity(privateKey, StrUtil.isBlank(passphrase) ? null : passphrase);
             }
         }
-        int port = config.get("port") == null ? 22 : Integer.parseInt(String.valueOf(config.get("port")));
-        com.jcraft.jsch.Session session = jsch.getSession(String.valueOf(config.get("username")),
-                String.valueOf(config.get("host")), port);
+        int port = host.get("port") == null ? 22 : Integer.parseInt(str(host.get("port")));
+        com.jcraft.jsch.Session session = jsch.getSession(str(host.get("username")), str(host.get("host")), port);
         if (StrUtil.isBlank(privateKey)) {
-            session.setPassword(String.valueOf(config.get("password")));
+            session.setPassword(str(host.get("password")));
         }
         java.util.Properties sshConfig = new java.util.Properties();
         sshConfig.put("StrictHostKeyChecking", "no");
@@ -221,19 +257,42 @@ public class DeployTargetServiceImpl extends ServiceImpl<DeployTargetMapper, Dep
         }
     }
 
-    private void probeKubectl(String kubeconfig) throws Exception {
-        java.nio.file.Path file = java.nio.file.Files.createTempFile("thops-kubeconfig-", ".yaml");
+    private void probeKubectl(Path kubeconfig) throws Exception {
         try {
-            java.nio.file.Files.writeString(file, kubeconfig, java.nio.charset.StandardCharsets.UTF_8);
             com.th.devops.biz.util.ProcessUtil.Result result = com.th.devops.biz.util.ProcessUtil.run(
-                    List.of("kubectl", "--kubeconfig", file.toString(), "cluster-info"), null, 10);
+                    List.of("kubectl", "--kubeconfig", kubeconfig.toString(), "cluster-info"), null, 10);
             if (!result.success()) {
                 throw new ServiceException("kubectl 连接失败：" + result.output());
             }
         } catch (java.io.IOException e) {
             throw new ServiceException("kubectl 不可用：" + e.getMessage());
-        } finally {
-            java.nio.file.Files.deleteIfExists(file);
+        }
+    }
+
+    private List<Map<String, Object>> sshHosts(Map<String, Object> config) {
+        Object hosts = config.get("hosts");
+        List<Map<String, Object>> result = new ArrayList<>();
+        if (hosts instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> host = new HashMap<>(config);
+                    map.forEach((key, value) -> host.put(String.valueOf(key), value));
+                    host.remove("hosts");
+                    result.add(host);
+                }
+            }
+        }
+        if (result.isEmpty() && StrUtil.isNotBlank(str(config.get("host")))) {
+            result.add(config);
+        }
+        return result;
+    }
+
+    private void validateSshHost(Map<String, Object> host) {
+        require(host, "host");
+        require(host, "username");
+        if (StrUtil.isBlank(str(host.get("password"))) && StrUtil.isBlank(str(host.get("privateKey")))) {
+            throw new ServiceException("SSH 目标需要密码或私钥");
         }
     }
 

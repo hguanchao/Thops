@@ -65,4 +65,10 @@ public class StatDaily extends BaseEntity {
      */
     @TableField("rollback_count")
     private Integer rollback;
+
+    /**
+     * 发布平均耗时（秒）
+     */
+    @TableField("avg_release_duration_seconds")
+    private Integer avgReleaseDuration;
 }

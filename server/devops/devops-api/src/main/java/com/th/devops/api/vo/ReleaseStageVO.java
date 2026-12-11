@@ -36,6 +36,12 @@ public class ReleaseStageVO {
     @Schema(description = "错误信息")
     private String errorMsg;
 
+    @Schema(description = "退出码")
+    private Integer exitCode;
+
+    @Schema(description = "目标状态快照")
+    private String targetState;
+
     @Schema(description = "日志")
     private String logSegment;
 }

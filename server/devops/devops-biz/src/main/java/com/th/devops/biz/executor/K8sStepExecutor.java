@@ -1,10 +1,10 @@
 package com.th.devops.biz.executor;
 
 import com.th.common.core.utils.StrUtil;
+import com.th.devops.biz.util.KubeConfigUtil;
 import com.th.devops.biz.util.ProcessUtil;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -37,11 +37,7 @@ public class K8sStepExecutor implements StepExecutor {
         }
         Path kubeconfig = null;
         try {
-            String kubeconfigContent = str(context.getTargetConfig().get("kubeconfig"));
-            if (StrUtil.isNotBlank(kubeconfigContent)) {
-                kubeconfig = Files.createTempFile("thops-kubeconfig-", ".yaml");
-                Files.writeString(kubeconfig, kubeconfigContent, StandardCharsets.UTF_8);
-            }
+            kubeconfig = KubeConfigUtil.write(context.getTargetConfig());
             String workloadRef = workload.contains("/") ? workload : "deployment/" + workload;
             String image = context.getImage() + ":" + context.getTag();
             List<String> setImage = new ArrayList<>(List.of("kubectl"));
@@ -58,6 +54,22 @@ public class K8sStepExecutor implements StepExecutor {
             StepResult setResult = run(context, setImage, log);
             if (!setResult.isSuccess()) {
                 return setResult;
+            }
+            if (Integer.valueOf(2).equals(context.getStrategy())) {
+                List<String> restart = new ArrayList<>(List.of("kubectl"));
+                if (kubeconfig != null) {
+                    restart.add("--kubeconfig");
+                    restart.add(kubeconfig.toString());
+                }
+                restart.addAll(List.of("rollout", "restart", workloadRef));
+                if (StrUtil.isNotBlank(namespace)) {
+                    restart.add("-n");
+                    restart.add(namespace);
+                }
+                StepResult restartResult = run(context, restart, log);
+                if (!restartResult.isSuccess()) {
+                    return restartResult;
+                }
             }
             List<String> rollout = new ArrayList<>(List.of("kubectl"));
             if (kubeconfig != null) {

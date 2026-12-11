@@ -45,5 +45,15 @@ public class ReleaseStage extends BaseEntity {
     @TableField("duration_seconds")
     private Integer duration;
 
+    /**
+     * 退出码
+     */
+    private Integer exitCode;
+
+    /**
+     * 目标状态快照 JSON
+     */
+    private String targetState;
+
     private String errorMsg;
 }

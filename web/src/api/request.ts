@@ -83,6 +83,12 @@ export async function download(url: string, data?: unknown): Promise<Blob> {
   return response.data as Blob;
 }
 
+/** GET 下载文件 */
+export async function downloadGet(url: string, params?: Record<string, unknown>): Promise<Blob> {
+  const response = await client.get(url, { params, responseType: "blob", timeout: 120000 });
+  return response.data as Blob;
+}
+
 /** 统一兜底提示：业务代码只处理成功分支 */
 export function notifyError(error: unknown): void {
   const text = error instanceof Error ? error.message : "请求失败";

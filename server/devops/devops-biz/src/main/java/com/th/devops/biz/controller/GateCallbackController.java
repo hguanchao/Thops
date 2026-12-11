@@ -37,7 +37,8 @@ public class GateCallbackController {
         GateCallbackDTO dto = JsonUtil.toBean(body, GateCallbackDTO.class);
         boolean passed = gateService.evaluateStage(dto);
         if (!passed) {
-            runService.gateFailed(dto.getRunId(), dto.getStageKey(), "门禁指标未达标：" + dto.getMetric());
+            runService.gateFailed(dto.getRunId(), dto.getStageKey(), dto.getTaskKey(),
+                    "门禁指标未达标：" + dto.getMetric());
         }
         return passed ? R.success("门禁通过") : R.fail("门禁未通过");
     }

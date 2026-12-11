@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { App, Alert, Button, Card, Descriptions, Empty, Popconfirm, Space, Spin, Table, Tag, Timeline } from "antd";
-import { ArrowLeft, Brain, RefreshCw, ThumbsDown, ThumbsUp, XCircle } from "lucide-react";
+import { ArrowLeft, Brain, Download, RefreshCw, ThumbsDown, ThumbsUp, XCircle } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { analyzeRun, cancelRun, feedbackAi, runDetail, runLogs } from "@/api/devops";
+import { analyzeRun, cancelRun, downloadRunLogs, feedbackAi, runDetail, runLogs } from "@/api/devops";
 import { notifyError } from "@/api/request";
 import StatusTag from "@/components/StatusTag";
 import { AI_CATEGORY, AI_STATUS, GATE_METRIC, RUN_STATUS, STAGE_STATUS, TRIGGER_TYPE } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
 import type { RunDetailVO, RunTaskLogVO } from "@/types/devops";
-import { formatDuration } from "@/utils/format";
+import { formatDuration, saveBlob } from "@/utils/format";
 
 export default function RunDetailPage() {
   const { id = "" } = useParams();
@@ -42,6 +42,15 @@ export default function RunDetailPage() {
       setLoadingLogs(false);
     }
   }, [id, stageKey]);
+
+  const downloadLog = async () => {
+    if (!id) return;
+    try {
+      saveBlob(await downloadRunLogs(id, stageKey), `run-${id}.log`);
+    } catch (error) {
+      notifyError(error);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -202,9 +211,14 @@ export default function RunDetailPage() {
           title={`日志 · ${stageKey ?? "-"}`}
           className="run-logs"
           extra={
-            <Button size="small" icon={<RefreshCw size={14} />} loading={loadingLogs} onClick={() => void loadLogs()}>
-              刷新
-            </Button>
+            <Space size={8}>
+              <Button size="small" icon={<Download size={14} />} onClick={() => void downloadLog()}>
+                下载
+              </Button>
+              <Button size="small" icon={<RefreshCw size={14} />} loading={loadingLogs} onClick={() => void loadLogs()}>
+                刷新
+              </Button>
+            </Space>
           }
         >
           <Spin spinning={loadingLogs}>

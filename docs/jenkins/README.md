@@ -8,6 +8,7 @@
 | `STAGE_KEY` | 阶段标识 |
 | `APP_CODE` / `PIPELINE_CODE` | 用于日志定位与 job 命名 |
 | `BRANCH` / `COMMIT_SHA` | 构建代码版本 |
+| `GIT_URL` | 应用绑定的代码源仓库地址 |
 | `TASKS` | 阶段内任务参数 JSON（插件编码 + with + timeout + continueOnFail） |
 | `CALLBACK_URL` | 阶段回调地址，默认 `{gateway}/thops-devops/api/callback/stage` |
 
