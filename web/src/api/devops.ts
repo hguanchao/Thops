@@ -1,6 +1,7 @@
 import { download, downloadGet, get, post } from "@/api/request";
 import type { PageResult } from "@/types/common";
 import type {
+  ID,
   AiAnalysisVO,
   AppEnvVO,
   AppMemberVO,
@@ -24,6 +25,9 @@ import type {
   PipelineVO,
   PipelineVersionVO,
   PluginVO,
+  PluginDetailVO,
+  PluginGrantVO,
+  PluginMarketVO,
   ProjectVO,
   ReleaseDetailVO,
   ReleaseVO,
@@ -171,8 +175,8 @@ export function previewPipeline(body: Record<string, unknown>): Promise<Pipeline
   return post(`${BASE}/pipeline/preview`, body);
 }
 
-export function pipelinePlugins(): Promise<PluginVO[]> {
-  return get(`${BASE}/pipeline/plugins`);
+export function pipelinePlugins(pipelineId?: ID): Promise<PluginVO[]> {
+  return get(`${BASE}/pipeline/plugins`, pipelineId ? { pipelineId } : undefined);
 }
 
 export function pipelineVersions(pipelineId: string): Promise<PipelineVersionVO[]> {
@@ -256,6 +260,43 @@ export function rollbackRelease(id: string, comment?: string): Promise<string> {
 
 export function cancelRelease(id: string): Promise<string> {
   return post(`${BASE}/release/cancel`, undefined, { id });
+}
+
+/* ---------------- M12 任务市场 ---------------- */
+export function pagePlugins(body: Record<string, unknown>): Promise<PageResult<PluginMarketVO>> {
+  return post<PageResult<PluginMarketVO>>(`${BASE}/plugin/pageList`, body).then(page);
+}
+
+export function pluginDetail(id: ID): Promise<PluginDetailVO> {
+  return get(`${BASE}/plugin/detail`, { id });
+}
+
+export function pluginGrants(pluginId: ID): Promise<PluginGrantVO[]> {
+  return get(`${BASE}/plugin/grants`, { pluginId });
+}
+
+export function savePlugin(body: Record<string, unknown>): Promise<string> {
+  return post(`${BASE}/plugin/save`, body);
+}
+
+export function offlinePlugin(id: ID): Promise<string> {
+  return post(`${BASE}/plugin/offline`, undefined, { id });
+}
+
+export function ratePlugin(id: ID, rating: number): Promise<string> {
+  return post(`${BASE}/plugin/rate`, undefined, { id, rating });
+}
+
+export function addPluginVersion(body: Record<string, unknown>): Promise<ID> {
+  return post(`${BASE}/plugin/version`, body);
+}
+
+export function grantPlugin(body: Record<string, unknown>): Promise<string> {
+  return post(`${BASE}/plugin/grant`, body);
+}
+
+export function revokePlugin(id: ID): Promise<string> {
+  return post(`${BASE}/plugin/revoke`, undefined, { id });
 }
 
 /* ---------------- M7 环境 ---------------- */

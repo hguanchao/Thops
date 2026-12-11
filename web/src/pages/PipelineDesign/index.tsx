@@ -101,7 +101,7 @@ export default function PipelineDesignPage() {
 
   useEffect(() => {
     void load();
-    void pipelinePlugins().then(setPlugins).catch(() => setPlugins([]));
+    void pipelinePlugins(id).then(setPlugins).catch(() => setPlugins([]));
     void listEnvs().then(setEnvs).catch(() => setEnvs([]));
   }, [load]);
 

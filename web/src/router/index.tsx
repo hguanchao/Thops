@@ -10,6 +10,7 @@ import EnvsPage from "@/pages/Envs";
 import ForbiddenPage from "@/pages/Forbidden";
 import InsightPage from "@/pages/Insight";
 import LoginPage from "@/pages/Login";
+import MarketPage from "@/pages/Market";
 import NotifySettingsPage from "@/pages/NotifySettings";
 import PipelineDesignPage from "@/pages/PipelineDesign";
 import PipelinesPage from "@/pages/Pipelines";
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
       { path: "releases/:id", element: <ReleaseDetailPage /> },
       { path: "approvals", element: <ApprovalsPage /> },
       { path: "envs", element: <EnvsPage /> },
+      { path: "market", element: <MarketPage /> },
       { path: "insight", element: <InsightPage /> },
       { path: "settings/notify", element: <NotifySettingsPage /> },
       { path: "system", element: <SystemPage /> },

@@ -498,6 +498,43 @@ export interface NotifyRecordVO {
   createTime?: string;
 }
 
+/* ---------------- M12 任务市场 ---------------- */
+export interface PluginMarketVO {
+  id: ID;
+  code: string;
+  name: string;
+  scope: string;
+  official: number;
+  status: number;
+  category: string;
+  stageTypes?: string;
+  description?: string;
+  rating: number;
+  usageCount: number;
+  latestVersion?: string;
+}
+
+export interface PluginVersionVO {
+  id: ID;
+  version: string;
+  paramSchema?: string;
+  image?: string;
+  remark?: string;
+  createTime?: string;
+}
+
+export interface PluginDetailVO extends PluginMarketVO {
+  versions: PluginVersionVO[];
+  projectIds: ID[];
+}
+
+export interface PluginGrantVO {
+  id: ID;
+  pluginId: ID;
+  projectId: ID;
+  projectName?: string;
+}
+
 /* ---------------- M11 审计与统计 ---------------- */
 export interface AuditVO {
   id: ID;
