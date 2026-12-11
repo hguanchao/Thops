@@ -1,0 +1,12 @@
+{
+  "code": "hello-plugin",
+  "name": "示例插件",
+  "scope": "THIRD_PARTY",
+  "category": "SHELL",
+  "stageTypes": "1,2,3,4,5,6",
+  "description": "任务市场 CLI 发布示例",
+  "version": "1.0.0",
+  "paramSchema": "{\"type\":\"object\",\"required\":[\"script\"],\"properties\":{\"script\":{\"type\":\"string\"}}}",
+  "image": "",
+  "remark": "首个版本"
+}

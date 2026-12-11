@@ -1,0 +1,16 @@
+{
+  "name": "thops-cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Thops 命令行工具",
+  "bin": {
+    "thops-cli": "./bin/thops-cli.js"
+  },
+  "dependencies": {
+    "archiver": "7.0.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
