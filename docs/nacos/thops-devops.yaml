@@ -20,7 +20,7 @@ spring:
   ai:
     openai:
       # OpenAI 兼容端点：可指向 DeepSeek / 通义 / 豆包；未配置密钥时 AI 归因降级为 SKIPPED
-      api-key: ${THOPS_AI_KEY:sk-thops-disabled}
+      api-key: ${THOPS_AI_KEY:}
       base-url: ${THOPS_AI_BASE_URL:https://api.deepseek.com}
       chat:
         options:
@@ -45,6 +45,8 @@ thops:
     gate:
       # 门禁工具不可用策略：fail-closed 判失败；非生产可配 fail-open
       unavailable-policy: fail-closed
+      # Prometheus 地址，为空时发布门禁只看冒烟结果
+      prometheus-url: ${THOPS_PROMETHEUS_URL:}
     jenkins:
       url: ${THOPS_JENKINS_URL:http://127.0.0.1:8080}
       username: ${THOPS_JENKINS_USER:admin}
