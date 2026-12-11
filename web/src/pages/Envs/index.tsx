@@ -20,7 +20,7 @@ import {
 import { notifyError } from "@/api/request";
 import { ENV_TYPE, TARGET_TYPE } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
-import type { AppEnvVO, AppVO, DeployTargetVO, EnvVO, EnvVariableVO } from "@/types/devops";
+import type { AppEnvVO, AppVO, ApproverConfig, DeployTargetVO, EnvVO, EnvVariableVO, GateThreshold } from "@/types/devops";
 
 export default function EnvsPage() {
   const { message } = App.useApp();
@@ -104,10 +104,10 @@ export default function EnvsPage() {
       env
         ? {
             ...env,
-            approversText: JSON.stringify(env.approvers ?? [], null, 2),
-            gatesText: JSON.stringify(env.gates ?? [], null, 2),
+            approvers: (env.approvers ?? []).map((item) => ({ ...item, idsText: (item.ids ?? []).join(",") })),
+            gates: env.gates ?? [],
           }
-        : { type: 1, requireApproval: 0, status: 1, sort: 1, approversText: "[]", gatesText: "[]" },
+        : { type: 1, requireApproval: 0, status: 1, sort: 1, approvers: [], gates: [] },
     );
     setEnvOpen(true);
   };
@@ -115,8 +115,22 @@ export default function EnvsPage() {
   const submitEnv = async () => {
     const values = await envForm.validateFields();
     try {
-      const approvers = JSON.parse(values.approversText || "[]");
-      const gates = JSON.parse(values.gatesText || "[]");
+      const approvers = (values.approvers ?? []).map((item: ApproverConfig & { idsText?: string }) => ({
+        type: item.type,
+        ids: String(item.idsText ?? "")
+          .split(/[,，|]/)
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .map(Number)
+          .filter((id) => Number.isFinite(id)),
+      }));
+      const gates = (values.gates ?? []).map((item: GateThreshold) => ({
+        metric: Number(item.metric),
+        operator: item.operator,
+        threshold: Number(item.threshold),
+        promql: item.promql,
+        windowMinutes: item.windowMinutes,
+      }));
       await saveEnv({
         id: editingEnv?.id,
         code: values.code,
@@ -520,11 +534,58 @@ export default function EnvsPage() {
           <Form.Item name="sort" label="排序">
             <Input />
           </Form.Item>
-          <Form.Item name="approversText" label="审批人配置 JSON" extra='[{"type":"USER","ids":["1"]}]'>
-            <Input.TextArea rows={4} />
+          <Form.Item label="审批人（按顺序逐级审批）">
+            <Form.List name="approvers">
+              {(fields, { add, remove }) => (
+                <>
+                  {fields.map(({ key, name, ...restField }) => (
+                    <Space key={key} align="baseline" style={{ display: "flex" }}>
+                      <Form.Item {...restField} name={[name, "type"]} rules={[{ required: true, message: "请选择类型" }]} style={{ marginBottom: 6 }}>
+                        <Select style={{ width: 96 }} options={[{ value: "USER", label: "用户" }, { value: "ROLE", label: "角色" }]} />
+                      </Form.Item>
+                      <Form.Item {...restField} name={[name, "idsText"]} label="ID（逗号分隔）" rules={[{ required: true, message: "请输入审批人 ID" }]} style={{ marginBottom: 6 }}>
+                        <Input placeholder="1,2,3" style={{ width: 200 }} />
+                      </Form.Item>
+                      <Button type="text" danger icon={<Trash2 size={14} />} onClick={() => remove(name)} />
+                    </Space>
+                  ))}
+                  <Button type="dashed" block icon={<Plus size={14} />} onClick={() => add({ type: "USER", idsText: "" })}>
+                    添加审批级
+                  </Button>
+                </>
+              )}
+            </Form.List>
           </Form.Item>
-          <Form.Item name="gatesText" label="发布门禁 JSON" extra='[{"metric":8,"operator":"<=","threshold":0.01,"promql":"..."}]'>
-            <Input.TextArea rows={4} />
+          <Form.Item label="发布门禁">
+            <Form.List name="gates">
+              {(fields, { add, remove }) => (
+                <>
+                  {fields.map(({ key, name, ...restField }) => (
+                    <Space key={key} align="baseline" wrap style={{ display: "flex" }}>
+                      <Form.Item {...restField} name={[name, "metric"]} label="指标" rules={[{ required: true }]} style={{ marginBottom: 6 }}>
+                        <InputNumber placeholder="1-10" style={{ width: 96 }} />
+                      </Form.Item>
+                      <Form.Item {...restField} name={[name, "operator"]} label="比较" rules={[{ required: true }]} style={{ marginBottom: 6 }}>
+                        <Select style={{ width: 80 }} options={[">=", "<=", "=="].map((value) => ({ value, label: value }))} />
+                      </Form.Item>
+                      <Form.Item {...restField} name={[name, "threshold"]} label="阈值" rules={[{ required: true }]} style={{ marginBottom: 6 }}>
+                        <InputNumber style={{ width: 100 }} />
+                      </Form.Item>
+                      <Form.Item {...restField} name={[name, "promql"]} label="PromQL" style={{ marginBottom: 6 }}>
+                        <Input placeholder="可空" style={{ width: 180 }} />
+                      </Form.Item>
+                      <Form.Item {...restField} name={[name, "windowMinutes"]} label="窗口分钟" style={{ marginBottom: 6 }}>
+                        <InputNumber min={0} style={{ width: 100 }} />
+                      </Form.Item>
+                      <Button type="text" danger icon={<Trash2 size={14} />} onClick={() => remove(name)} />
+                    </Space>
+                  ))}
+                  <Button type="dashed" block icon={<Plus size={14} />} onClick={() => add({ metric: 1, operator: ">=", threshold: 0 })}>
+                    添加门禁
+                  </Button>
+                </>
+              )}
+            </Form.List>
           </Form.Item>
         </Form>
       </Modal>

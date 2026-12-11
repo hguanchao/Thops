@@ -3,6 +3,7 @@ package com.th.devops.api.dto;
 import com.th.devops.api.dto.env.ApproverConfig;
 import com.th.devops.api.dto.env.GateThreshold;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -37,9 +38,11 @@ public class EnvDTO {
     @Schema(description = "发布窗口 HH:mm-HH:mm")
     private String releaseWindow;
 
+    @Valid
     @Schema(description = "审批流配置")
     private List<ApproverConfig> approvers;
 
+    @Valid
     @Schema(description = "发布门禁配置")
     private List<GateThreshold> gates;
 

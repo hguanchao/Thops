@@ -372,6 +372,7 @@ export interface GateThreshold {
   operator: string;
   threshold: number;
   promql?: string;
+  windowMinutes?: number;
 }
 
 export interface EnvVO {

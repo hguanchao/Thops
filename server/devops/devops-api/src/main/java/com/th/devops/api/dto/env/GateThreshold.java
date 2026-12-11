@@ -1,6 +1,9 @@
 package com.th.devops.api.dto.env;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -12,12 +15,16 @@ import java.math.BigDecimal;
 @Schema(description = "发布门禁配置")
 public class GateThreshold {
 
+    @NotNull(message = "门禁指标不能为空")
     @Schema(description = "指标，见 GateMetricEnum")
     private Integer metric;
 
+    @NotBlank(message = "比较符不能为空")
+    @Pattern(regexp = ">=|<=|==", message = "比较符只能是 >= <= ==")
     @Schema(description = "比较符 >= <= ==")
     private String operator;
 
+    @NotNull(message = "阈值不能为空")
     @Schema(description = "阈值")
     private BigDecimal threshold;
 
