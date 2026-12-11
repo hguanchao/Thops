@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
-import { Button, Card, Col, Input, Row, Select, Space, Statistic, Table, Tabs } from "antd";
+import { Button, Card, Col, Input, Row, Select, Space, Statistic, Table, Tabs, Tag } from "antd";
 import { Download, RefreshCw } from "lucide-react";
 import { aiStat, doraMetrics, exportAudit, exportStat, pageAudit, pageApps, statList } from "@/api/devops";
 import { notifyError } from "@/api/request";
 import { usePermission } from "@/hooks/usePermission";
 import { AI_CATEGORY } from "@/constants/devops";
 import type { AiStatVO, AppVO, AuditVO, DoraVO, StatVO } from "@/types/devops";
+
+const DORA_GRADE_COLOR: Record<string, string> = {
+  ELITE: "green", HIGH: "blue", MEDIUM: "orange", LOW: "red",
+};
+const DORA_GRADE_TEXT: Record<string, string> = {
+  ELITE: "卓越", HIGH: "高效", MEDIUM: "中等", LOW: "待提升",
+};
 import { saveBlob } from "@/utils/format";
 
 export default function InsightPage() {
@@ -123,6 +130,12 @@ export default function InsightPage() {
             label: "DORA",
             children: dora ? (
               <>
+                <div style={{ marginBottom: 12 }}>
+                  <span style={{ marginRight: 8 }}>综合等级：</span>
+                  <Tag color={DORA_GRADE_COLOR[dora.grade ?? "LOW"] ?? "default"}>
+                    {DORA_GRADE_TEXT[dora.grade ?? "LOW"] ?? dora.grade ?? "LOW"}
+                  </Tag>
+                </div>
                 <Row gutter={16}>
                   <Col span={6}>
                     <Card>
@@ -145,6 +158,32 @@ export default function InsightPage() {
                     </Card>
                   </Col>
                 </Row>
+                <Row gutter={16} style={{ marginTop: 12 }}>
+                  <Col span={8}>
+                    <Card><Statistic title="恢复时长 P50(h)" value={dora.recoveryP50Hours} /></Card>
+                  </Col>
+                  <Col span={8}>
+                    <Card><Statistic title="恢复时长 P95(h)" value={dora.recoveryP95Hours} /></Card>
+                  </Col>
+                  <Col span={8}>
+                    <Card><Statistic title="前置时间 P95(h)" value={dora.leadTimeP95Hours} /></Card>
+                  </Col>
+                </Row>
+                <Table
+                  style={{ marginTop: 16 }}
+                  rowKey="appId"
+                  dataSource={dora.apps}
+                  pagination={false}
+                  size="small"
+                  title={() => "按应用对比"}
+                  columns={[
+                    { title: "应用", dataIndex: "appName" },
+                    { title: "部署频率(次/天)", dataIndex: "deployFrequency" },
+                    { title: "前置时间(h)", dataIndex: "leadTimeHours" },
+                    { title: "失败率", dataIndex: "changeFailureRate" },
+                    { title: "恢复时长(h)", dataIndex: "recoveryHours" },
+                  ]}
+                />
                 <Table
                   style={{ marginTop: 16 }}
                   rowKey="date"

@@ -603,12 +603,26 @@ export interface DoraPointVO {
   recoveryHours: number;
 }
 
+export interface DoraAppVO {
+  appId: ID;
+  appName?: string;
+  deployFrequency: number;
+  leadTimeHours: number;
+  changeFailureRate: number;
+  recoveryHours: number;
+}
+
 export interface DoraVO {
   deployFrequency: number;
   leadTimeHours: number;
   changeFailureRate: number;
   recoveryHours: number;
   trend: DoraPointVO[];
+  recoveryP50Hours?: number;
+  recoveryP95Hours?: number;
+  leadTimeP95Hours?: number;
+  grade?: string;
+  apps?: DoraAppVO[];
 }
 
 export interface AiStatVO {
