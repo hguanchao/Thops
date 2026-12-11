@@ -15,6 +15,7 @@ import com.th.common.security.utils.AuthUtil;
 import com.th.devops.api.dto.ApprovalHandleDTO;
 import com.th.devops.api.dto.env.ApproverConfig;
 import com.th.devops.api.dto.query.ApprovalQuery;
+import com.th.devops.api.entity.AppMember;
 import com.th.devops.api.entity.Approval;
 import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.Release;
@@ -31,6 +32,7 @@ import com.th.devops.biz.approval.ApprovalResolvedEvent;
 import com.th.devops.biz.config.DevopsProperties;
 import com.th.devops.biz.constant.DevopsConst;
 import com.th.devops.biz.insight.AuditService;
+import com.th.devops.biz.mapper.AppMemberMapper;
 import com.th.devops.biz.mapper.ApprovalMapper;
 import com.th.devops.biz.service.IApprovalService;
 import com.th.devops.biz.service.INotifyService;
@@ -56,6 +58,7 @@ import java.util.Map;
 public class ApprovalServiceImpl implements IApprovalService {
 
     private final ApprovalMapper approvalMapper;
+    private final AppMemberMapper appMemberMapper;
     private final ApprovalCardSender cardSender;
     private final ApplicationEventPublisher eventPublisher;
     private final INotifyService notifyService;
@@ -65,7 +68,8 @@ public class ApprovalServiceImpl implements IApprovalService {
 
     @Override
     public void createForRelease(Release release, Env env) {
-        List<ApproverConfig> configs = parseConfigs(env == null ? null : env.getApproverConfig());
+        List<ApproverConfig> configs = resolveConfigs(env == null ? null : env.getApproverConfig(),
+                release.getAppId());
         int total = Math.max(configs.size(), 1);
         createLevel(release.getId(), null, null, env == null ? release.getEnvId() : env.getId(),
                 ApprovalTypeEnum.RELEASE.getCode(), 1, total, configs);
@@ -75,7 +79,7 @@ public class ApprovalServiceImpl implements IApprovalService {
     public void createForRun(Run run, RunStage stage, Long envId) {
         // 运行内审批沿用环境审批人配置；准入阶段优先取生产发布阶段的环境
         Env env = envId == null ? null : envMapper.selectById(envId);
-        List<ApproverConfig> configs = parseConfigs(env == null ? null : env.getApproverConfig());
+        List<ApproverConfig> configs = resolveConfigs(env == null ? null : env.getApproverConfig(), run.getAppId());
         int total = Math.max(configs.size(), 1);
         createLevel(null, run.getId(), stage.getStageKey(), envId,
                 ApprovalTypeEnum.RUN.getCode(), 1, total, configs);
@@ -95,7 +99,8 @@ public class ApprovalServiceImpl implements IApprovalService {
         approval.setTotalLevel(1);
         approval.setReason(reason);
         approval.setMetric(metric);
-        List<ApproverConfig> configs = parseConfigs(env == null ? null : env.getApproverConfig());
+        List<ApproverConfig> configs = resolveConfigs(env == null ? null : env.getApproverConfig(),
+                release.getAppId());
         approval.setApproverConfig(configs.isEmpty() ? null : JsonUtil.toJson(configs));
         approval.setApproverId(approverId(configs, 1));
         approval.setExpireAt(expireAt());
@@ -309,6 +314,26 @@ public class ApprovalServiceImpl implements IApprovalService {
                 + (approval.getReleaseId() != null
                 ? "/releases/" + approval.getReleaseId() : "/runs/" + approval.getRunId()));
         notifyService.dispatch(NotifyEventEnum.APPROVAL_RESULT, context);
+    }
+
+    /**
+     * 环境未配置审批人时，用应用发布经理/负责人作为候选
+     */
+    private List<ApproverConfig> resolveConfigs(String envConfig, Long appId) {
+        List<ApproverConfig> configs = parseConfigs(envConfig);
+        if (!configs.isEmpty() || appId == null) {
+            return configs;
+        }
+        List<AppMember> members = appMemberMapper.selectList(Wrappers.<AppMember>lambdaQuery()
+                .eq(AppMember::getAppId, appId)
+                .in(AppMember::getRole, "RELEASE", "OWNER"));
+        if (members.isEmpty()) {
+            return List.of();
+        }
+        ApproverConfig config = new ApproverConfig();
+        config.setType("USER");
+        config.setIds(members.stream().map(AppMember::getUserId).distinct().toList());
+        return List.of(config);
     }
 
     private List<ApproverConfig> parseConfigs(String json) {
