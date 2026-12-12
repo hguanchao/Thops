@@ -2,7 +2,8 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.th.devops.biz.mapper.KbChunkMapper">
     <select id="search" resultType="com.th.devops.biz.insight.KbSearchRow">
-        SELECT c.document_id AS documentId,
+        SELECT c.id           AS chunkId,
+               c.document_id  AS documentId,
                d.title        AS title,
                c.chunk_index  AS chunkIndex,
                c.content      AS content,
@@ -16,5 +17,24 @@
         </if>
         ORDER BY rank DESC
         LIMIT #{topK}
+    </select>
+
+    <!-- 向量命中后按切块id回查原文；与全文检索一致，只取启用且分类匹配的文档 -->
+    <select id="searchByIds" resultType="com.th.devops.biz.insight.KbSearchRow">
+        SELECT c.id           AS chunkId,
+               c.document_id  AS documentId,
+               d.title        AS title,
+               c.chunk_index  AS chunkIndex,
+               c.content      AS content
+        FROM dev_kb_chunk c
+        INNER JOIN dev_kb_document d ON d.id = c.document_id AND d.is_deleted = 0 AND d.enabled = 1
+        WHERE c.is_deleted = 0
+          AND c.id IN
+        <foreach collection="chunkIds" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        <if test="category != null and category != ''">
+            AND d.category = #{category}
+        </if>
     </select>
 </mapper>

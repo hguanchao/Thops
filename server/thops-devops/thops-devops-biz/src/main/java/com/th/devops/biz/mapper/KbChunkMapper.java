@@ -20,4 +20,10 @@ public interface KbChunkMapper extends BaseMapper<KbChunk> {
     List<KbSearchRow> search(@Param("query") String query,
                              @Param("category") String category,
                              @Param("topK") int topK);
+
+    /**
+     * 按切块id批量回查原文（向量命中后还原内容），只取启用且分类匹配的文档
+     */
+    List<KbSearchRow> searchByIds(@Param("chunkIds") List<Long> chunkIds,
+                                  @Param("category") String category);
 }

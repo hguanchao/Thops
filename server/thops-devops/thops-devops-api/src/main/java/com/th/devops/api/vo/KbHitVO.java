@@ -21,7 +21,4 @@ public class KbHitVO {
 
     @Schema(description = "切块内容")
     private String content;
-
-    @Schema(description = "相关度")
-    private Double rank;
 }

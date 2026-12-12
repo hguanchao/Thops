@@ -26,6 +26,25 @@ spring:
         options:
           model: ${THOPS_AI_MODEL:deepseek-chat}
           temperature: 0.2
+      # RAG 向量检索：本地 bge-m3（OpenAI 兼容 API），1024 维
+      # 独立配置 base-url/api-key，避免与 chat 共用 DeepSeek 端点
+      embedding:
+        base-url: ${THOPS_EMBEDDING_BASE_URL:http://127.0.0.1:8080/v1}
+        api-key: ${THOPS_EMBEDDING_KEY:}
+        options:
+          model: ${THOPS_EMBEDDING_MODEL:bge-m3}
+          dimensions: 1024
+    # 向量库：表与 HNSW 索引由 docs/pgsql/thops-schema.sql 维护，应用启动不自动建表
+    # 主键为切块 id（text），维度须与 embedding 模型一致
+    vectorstore:
+      pgvector:
+        initialize-schema: false
+        schema-name: public
+        table-name: dev_kb_vector
+        id-type: TEXT
+        dimensions: 1024
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE
 
 thops:
   security:

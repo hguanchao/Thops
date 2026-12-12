@@ -517,7 +517,6 @@ export interface KbHitVO {
   title?: string;
   chunkIndex: number;
   content: string;
-  rank?: number;
 }
 
 export interface KbAnswerVO {
