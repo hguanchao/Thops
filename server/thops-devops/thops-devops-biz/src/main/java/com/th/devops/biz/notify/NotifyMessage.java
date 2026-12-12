@@ -18,9 +18,9 @@ public class NotifyMessage {
     private String content;
 
     /**
-     * 关联环境id，空表示全局事件
+     * 关联环境类型，空表示不限
      */
-    private Long envId;
+    private Integer envType;
 
     /**
      * 钉钉卡片正文

@@ -50,34 +50,19 @@ public class Release extends BaseEntity {
     private Long operator;
 
     /**
-     * 部署参数快照
+     * 部署方式快照，见 DeployTypeEnum
      */
-    private String deployParams;
+    private Integer deployType;
 
     /**
-     * 脚本来源快照
+     * 冒烟测试地址快照
      */
-    private Integer deployScriptMode;
+    private String smokeUrl;
 
     /**
-     * 远程脚本路径快照
+     * 冒烟期望的 HTTP 状态码快照
      */
-    private String deployScriptPath;
-
-    /**
-     * 手动脚本内容密文快照
-     */
-    private String deployScriptCipher;
-
-    /**
-     * 脚本解释器快照
-     */
-    private String deployScriptShell;
-
-    /**
-     * 单机失败后是否继续快照
-     */
-    private Integer continueOnError;
+    private Integer smokeExpectStatus;
 
     private Long rollbackFrom;
 

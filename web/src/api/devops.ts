@@ -5,7 +5,7 @@ import type {
   AiAnalysisVO,
   KbAnswerVO,
   KbDocumentVO,
-  AppEnvVO,
+  AppDeployVO,
   AppMemberVO,
   AppOverviewVO,
   AppVO,
@@ -15,7 +15,6 @@ import type {
   AiStatVO,
   AuditVO,
   CommitVO,
-  DeployTargetVO,
   DoraVO,
   EnvVO,
   EnvVariableVO,
@@ -354,8 +353,8 @@ export function pageEnvs(body: Record<string, unknown>): Promise<PageResult<EnvV
   return post<PageResult<EnvVO>>(`${BASE}/env/pageList`, body).then(page);
 }
 
-export function listEnvs(): Promise<EnvVO[]> {
-  return get(`${BASE}/env/list`);
+export function listEnvs(appId?: ID): Promise<EnvVO[]> {
+  return get(`${BASE}/env/list`, appId ? { appId } : undefined);
 }
 
 export function saveEnv(body: Record<string, unknown>): Promise<string> {
@@ -366,20 +365,20 @@ export function deleteEnvs(ids: string[]): Promise<string> {
   return post(`${BASE}/env/deleted`, ids);
 }
 
-export function pageDeployTargets(body: Record<string, unknown>): Promise<PageResult<DeployTargetVO>> {
-  return post<PageResult<DeployTargetVO>>(`${BASE}/deployTarget/pageList`, body).then(page);
+export function pageAppDeploys(body: Record<string, unknown>): Promise<PageResult<AppDeployVO>> {
+  return post<PageResult<AppDeployVO>>(`${BASE}/appDeploy/pageList`, body).then(page);
 }
 
-export function saveDeployTarget(body: Record<string, unknown>): Promise<string> {
-  return post(`${BASE}/deployTarget/save`, body);
+export function saveAppDeploy(body: Record<string, unknown>): Promise<string> {
+  return post(`${BASE}/appDeploy/save`, body);
 }
 
-export function deleteDeployTargets(ids: string[]): Promise<string> {
-  return post(`${BASE}/deployTarget/deleted`, ids);
+export function deleteAppDeploys(ids: string[]): Promise<string> {
+  return post(`${BASE}/appDeploy/deleted`, ids);
 }
 
-export function testDeployTarget(id: string): Promise<{ passed: boolean; message?: string; latencyMs?: number }> {
-  return post(`${BASE}/deployTarget/test`, undefined, { id });
+export function testAppDeploy(id: string): Promise<{ passed: boolean; message?: string; latencyMs?: number }> {
+  return post(`${BASE}/appDeploy/test`, undefined, { id });
 }
 
 export function pageEnvVariables(body: Record<string, unknown>): Promise<PageResult<EnvVariableVO>> {
@@ -392,18 +391,6 @@ export function saveEnvVariable(body: Record<string, unknown>): Promise<string> 
 
 export function deleteEnvVariables(ids: string[]): Promise<string> {
   return post(`${BASE}/envVar/deleted`, ids);
-}
-
-export function pageAppEnvs(body: Record<string, unknown>): Promise<PageResult<AppEnvVO>> {
-  return post<PageResult<AppEnvVO>>(`${BASE}/appEnv/pageList`, body).then(page);
-}
-
-export function saveAppEnv(body: Record<string, unknown>): Promise<string> {
-  return post(`${BASE}/appEnv/save`, body);
-}
-
-export function deleteAppEnvs(ids: string[]): Promise<string> {
-  return post(`${BASE}/appEnv/deleted`, ids);
 }
 
 /* ---------------- M8 审批与门禁 ---------------- */

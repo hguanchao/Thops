@@ -7,7 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 应用-环境绑定
+ * 应用环境：一个应用的一个环境
  */
 @Data
 @TableName("dev_app_env")
@@ -19,37 +19,54 @@ public class AppEnv extends BaseEntity {
 
     private Long appId;
 
-    private Long envId;
+    /**
+     * 环境编码，应用内唯一
+     */
+    private String code;
 
-    private Long targetId;
+    private String name;
 
     /**
-     * 部署参数 JSON
+     * 环境类型，见 EnvTypeEnum
      */
-    private String deployParams;
+    private Integer type;
 
     /**
-     * 脚本来源，见 ScriptModeEnum
+     * 部署方式，见 DeployTypeEnum
      */
-    private Integer scriptMode;
+    private Integer deployType;
 
     /**
-     * 远程脚本路径
+     * 是否需要审批 0=否 1=是
      */
-    private String scriptPath;
+    private Integer requireApproval;
 
     /**
-     * 手动脚本内容密文
+     * 发布窗口 HH:mm-HH:mm
      */
-    private String scriptCipher;
+    private String releaseWindow;
 
     /**
-     * 脚本解释器
+     * 审批流配置 JSON
      */
-    private String scriptShell;
+    private String approverConfig;
 
     /**
-     * 单机失败后是否继续 0=否 1=是
+     * 发布门禁配置 JSON
      */
-    private Integer continueOnError;
+    private String gateConfig;
+
+    /**
+     * 冒烟测试地址
+     */
+    private String smokeUrl;
+
+    /**
+     * 冒烟期望的 HTTP 状态码
+     */
+    private Integer smokeExpectStatus;
+
+    private Integer sort;
+
+    private Integer status;
 }

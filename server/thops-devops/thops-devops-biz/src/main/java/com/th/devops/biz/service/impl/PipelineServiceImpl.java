@@ -18,7 +18,7 @@ import com.th.devops.api.dto.pipeline.TaskDef;
 import com.th.devops.api.dto.pipeline.TriggerRule;
 import com.th.devops.api.dto.query.PipelineQuery;
 import com.th.devops.api.entity.App;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.PipelineVersion;
 import com.th.devops.api.enums.AppStatusEnum;
@@ -31,7 +31,7 @@ import com.th.devops.api.vo.PipelineVersionVO;
 import com.th.devops.api.vo.PluginVO;
 import com.th.devops.api.vo.VersionCompareVO;
 import com.th.devops.biz.mapper.AppMapper;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.PipelineVersionMapper;
 import com.th.devops.biz.pipeline.DefinitionValidator;
@@ -64,7 +64,7 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
 
     private final PipelineVersionMapper pipelineVersionMapper;
     private final AppMapper appMapper;
-    private final EnvMapper envMapper;
+    private final AppEnvMapper appEnvMapper;
     private final DefinitionValidator definitionValidator;
     private final PluginRegistry pluginRegistry;
     private final IPluginService pluginService;
@@ -114,7 +114,7 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
         if (AppStatusEnum.ARCHIVED.getCode().equals(app.getStatus())) {
             throw new ServiceException("应用已归档，不能保存流水线");
         }
-        validateDefinition(body.getDefinition(), app.getProjectId());
+        validateDefinition(body.getDefinition(), app.getProjectId(), app.getId());
         long count = count(Wrappers.<Pipeline>lambdaQuery().eq(Pipeline::getAppId, body.getAppId())
                 .eq(Pipeline::getCode, body.getCode())
                 .ne(ObjUtil.isNotEmpty(body.getId()), Pipeline::getId, body.getId()));
@@ -186,7 +186,8 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
     @Override
     public PipelineDefinition preview(PipelineDTO body) {
         App app = body.getAppId() == null ? null : appMapper.selectById(body.getAppId());
-        validateDefinition(body.getDefinition(), app == null ? null : app.getProjectId());
+        validateDefinition(body.getDefinition(), app == null ? null : app.getProjectId(),
+                app == null ? null : app.getId());
         return body.getDefinition();
     }
 
@@ -281,14 +282,17 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
                 .forEach(plugin -> pluginService.recordUsage(plugin, projectId));
     }
 
-    private void validateDefinition(PipelineDefinition definition, Long projectId) {
+    private void validateDefinition(PipelineDefinition definition, Long projectId, Long appId) {
         definitionValidator.validate(definition, projectId);
         for (StageDef stage : definition.getStages()) {
             StageTypeEnum stageType = StageTypeEnum.of(stage.getType());
             if (stageType == StageTypeEnum.DEPLOY_NON_PROD || stageType == StageTypeEnum.PRODUCTION_RELEASE) {
-                Env env = envMapper.selectById(stage.getEnvId());
+                AppEnv env = appEnvMapper.selectById(stage.getEnvId());
                 if (env == null) {
                     throw new ServiceException("阶段[" + stage.getName() + "]绑定的环境不存在");
+                }
+                if (appId != null && !appId.equals(env.getAppId())) {
+                    throw new ServiceException("阶段[" + stage.getName() + "]绑定的环境不属于该应用");
                 }
                 if (stageType == StageTypeEnum.DEPLOY_NON_PROD
                         && EnvTypeEnum.PROD.getCode().equals(env.getType())) {

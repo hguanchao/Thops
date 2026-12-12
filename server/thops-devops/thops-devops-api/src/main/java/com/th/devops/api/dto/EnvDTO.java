@@ -20,7 +20,11 @@ public class EnvDTO {
     @Schema(description = "id")
     private Long id;
 
-    @Schema(description = "环境编码")
+    @Schema(description = "应用id")
+    @NotNull(message = "应用不能为空")
+    private Long appId;
+
+    @Schema(description = "环境编码，应用内唯一")
     @NotBlank(message = "环境编码不能为空")
     private String code;
 
@@ -31,6 +35,10 @@ public class EnvDTO {
     @Schema(description = "类型 1=DEV 2=STAGING 3=PROD")
     @NotNull(message = "环境类型不能为空")
     private Integer type;
+
+    @Schema(description = "部署方式 1=SSH 2=Docker 3=K8s")
+    @NotNull(message = "部署方式不能为空")
+    private Integer deployType;
 
     @Schema(description = "是否需要审批 0=否 1=是")
     private Integer requireApproval;
@@ -45,6 +53,12 @@ public class EnvDTO {
     @Valid
     @Schema(description = "发布门禁配置")
     private List<GateThreshold> gates;
+
+    @Schema(description = "冒烟测试地址")
+    private String smokeUrl;
+
+    @Schema(description = "冒烟期望的 HTTP 状态码")
+    private Integer smokeExpectStatus;
 
     @Schema(description = "排序")
     private Integer sort;

@@ -10,12 +10,12 @@ import com.th.common.jdbc.base.ServiceImpl;
 import com.th.common.security.utils.CipherTemplate;
 import com.th.devops.api.dto.NotifyChannelDTO;
 import com.th.devops.api.entity.NotifyChannel;
+import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.enums.NotifySendModeEnum;
 import com.th.devops.api.enums.NotifyTargetModeEnum;
 import com.th.devops.api.enums.NotifyTypeEnum;
 import com.th.devops.api.vo.NotifyChannelVO;
-import com.th.devops.biz.mapper.EnvMapper;
 import com.th.devops.biz.mapper.NotifyChannelMapper;
 import com.th.devops.biz.service.INotifyChannelService;
 import com.th.devops.biz.util.MaskUtil;
@@ -34,7 +34,6 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         implements INotifyChannelService {
 
     private final CipherTemplate cipherTemplate;
-    private final EnvMapper envMapper;
 
     @Override
     public List<NotifyChannelVO> pageList() {
@@ -55,8 +54,8 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         if (NotifySendModeEnum.of(sendMode) == null) {
             throw new ServiceException("通知发送方式不合法");
         }
-        if (body.getEnvId() != null && envMapper.selectById(body.getEnvId()) == null) {
-            throw new ServiceException("通知渠道绑定的环境不存在");
+        if (body.getEnvType() != null && EnvTypeEnum.of(body.getEnvType()) == null) {
+            throw new ServiceException("通知渠道绑定的环境类型不合法");
         }
         int targetMode = body.getTargetMode() == null ? NotifyTargetModeEnum.MANUAL.getCode() : body.getTargetMode();
         if (NotifyTargetModeEnum.of(targetMode) == null) {
@@ -76,7 +75,7 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         channel.setAppId(NotifyTargetModeEnum.APP_MEMBER.getCode().equals(targetMode) ? body.getAppId() : null);
         channel.setMemberRoles(NotifyTargetModeEnum.APP_MEMBER.getCode().equals(targetMode)
                 ? String.join(",", body.getMemberRoles()) : null);
-        channel.setEnvId(body.getEnvId());
+        channel.setEnvType(body.getEnvType());
         if (NotifySendModeEnum.ROBOT.getCode().equals(sendMode)) {
             if (StrUtil.isBlank(body.getWebhook()) && existing == null) {
                 throw new ServiceException("webhook 不能为空");
@@ -140,11 +139,7 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         vo.setAppId(channel.getAppId());
         vo.setMemberRoles(StrUtil.isBlank(channel.getMemberRoles()) ? List.of()
                 : Arrays.stream(channel.getMemberRoles().split(",")).filter(StrUtil::isNotBlank).toList());
-        vo.setEnvId(channel.getEnvId());
-        if (channel.getEnvId() != null) {
-            var env = envMapper.selectById(channel.getEnvId());
-            vo.setEnvName(env == null ? null : env.getName());
-        }
+        vo.setEnvType(channel.getEnvType());
         vo.setEvents(StrUtil.isBlank(channel.getEvents()) ? List.of()
                 : Arrays.stream(channel.getEvents().split(","))
                 .filter(StrUtil::isNotBlank)

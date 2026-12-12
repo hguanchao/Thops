@@ -10,7 +10,7 @@ import com.th.devops.api.dto.AiAnalysisResult;
 import com.th.devops.api.dto.AiFeedbackDTO;
 import com.th.devops.api.entity.AiAnalysis;
 import com.th.devops.api.entity.App;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
@@ -25,7 +25,7 @@ import com.th.devops.biz.ai.PromptBuilder;
 import com.th.devops.biz.config.DevopsProperties;
 import com.th.devops.biz.mapper.AiAnalysisMapper;
 import com.th.devops.biz.mapper.AppMapper;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.RunMapper;
 import com.th.devops.biz.mapper.RunStageMapper;
@@ -59,7 +59,7 @@ public class AiServiceImpl implements IAiService {
     private final RunStageMapper runStageMapper;
     private final AppMapper appMapper;
     private final PipelineMapper pipelineMapper;
-    private final EnvMapper envMapper;
+    private final AppEnvMapper appEnvMapper;
     private final INotifyService notifyService;
     private final DevopsProperties properties;
 
@@ -154,11 +154,11 @@ public class AiServiceImpl implements IAiService {
         }
         App app = appMapper.selectById(run.getAppId());
         Pipeline pipeline = pipelineMapper.selectById(run.getPipelineId());
-        Env env = run.getEnvId() == null ? null : envMapper.selectById(run.getEnvId());
+        AppEnv env = run.getEnvId() == null ? null : appEnvMapper.selectById(run.getEnvId());
         Map<String, Object> context = new HashMap<>();
         context.put("appName", app == null ? "-" : app.getCode() + " / " + app.getName());
         context.put("pipelineName", pipeline == null ? "-" : pipeline.getName());
-        context.put("envId", run.getEnvId());
+        context.put("envType", env == null ? null : env.getType());
         context.put("envName", env == null ? "-" : env.getName());
         context.put("statusText", "失败");
         context.put("triggerAccount", run.getTriggerAccount());

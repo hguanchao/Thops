@@ -11,7 +11,7 @@ import com.th.devops.api.dto.GateCallbackDTO;
 import com.th.devops.api.dto.GateExemptDTO;
 import com.th.devops.api.dto.env.GateThreshold;
 import com.th.devops.api.dto.query.GateQuery;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.GateResult;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.enums.EnvTypeEnum;
@@ -23,7 +23,7 @@ import com.th.devops.api.enums.ReleaseStatusEnum;
 import com.th.devops.api.vo.GateResultVO;
 import com.th.devops.biz.gate.GateEvaluator;
 import com.th.devops.biz.gate.PrometheusQuerier;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.GateResultMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
 import com.th.devops.biz.service.IApprovalService;
@@ -46,7 +46,7 @@ public class GateServiceImpl implements IGateService {
 
     private final GateResultMapper gateResultMapper;
     private final ReleaseMapper releaseMapper;
-    private final EnvMapper envMapper;
+    private final AppEnvMapper appEnvMapper;
     private final GateEvaluator gateEvaluator;
     private final PrometheusQuerier prometheusQuerier;
     private final IApprovalService approvalService;
@@ -93,7 +93,7 @@ public class GateServiceImpl implements IGateService {
     }
 
     @Override
-    public List<GateResult> evaluateRelease(Release release, Env env) {
+    public List<GateResult> evaluateRelease(Release release, AppEnv env) {
         List<GateThreshold> thresholds = thresholds(env);
         for (GateThreshold threshold : thresholds) {
             if (StrUtil.isBlank(threshold.getPromql())) {
@@ -146,7 +146,7 @@ public class GateServiceImpl implements IGateService {
                 .eq(Release::getArtifactId, artifactId)
                 .eq(Release::getStatus, ReleaseStatusEnum.DEPLOYED.getCode()));
         for (Release release : releases) {
-            Env env = envMapper.selectById(release.getEnvId());
+            AppEnv env = appEnvMapper.selectById(release.getEnvId());
             if (env != null && EnvTypeEnum.STAGING.getCode().equals(env.getType())
                     && releaseGatePassed(release.getId())) {
                 return true;
@@ -176,7 +176,7 @@ public class GateServiceImpl implements IGateService {
         if (release == null) {
             throw new ServiceException("发布单不存在");
         }
-        Env env = envMapper.selectById(release.getEnvId());
+        AppEnv env = appEnvMapper.selectById(release.getEnvId());
         return approvalService.createExempt(release, env, body.getMetric(), body.getReason());
     }
 
@@ -202,7 +202,7 @@ public class GateServiceImpl implements IGateService {
         }
     }
 
-    private List<GateThreshold> thresholds(Env env) {
+    private List<GateThreshold> thresholds(AppEnv env) {
         if (env == null || StrUtil.isBlank(env.getGateConfig())) {
             return List.of();
         }

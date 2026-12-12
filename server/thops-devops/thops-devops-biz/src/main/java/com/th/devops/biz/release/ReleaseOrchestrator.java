@@ -2,22 +2,22 @@ package com.th.devops.biz.release;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.th.common.core.utils.JsonUtil;
-import com.th.common.security.utils.CipherTemplate;
 import com.th.common.core.utils.StrUtil;
+import com.th.common.security.utils.CipherTemplate;
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Artifact;
-import com.th.devops.api.entity.DeployTarget;
-import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.Release;
+import com.th.devops.api.entity.ReleaseDeploy;
 import com.th.devops.api.entity.ReleaseStage;
+import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.enums.NotifyEventEnum;
 import com.th.devops.api.enums.ReleaseStatusEnum;
 import com.th.devops.api.enums.ScriptModeEnum;
 import com.th.devops.api.enums.StageStatusEnum;
-import com.th.devops.api.enums.TargetTypeEnum;
 import com.th.devops.biz.config.DevopsProperties;
 import com.th.devops.biz.constant.DevopsConst;
+import com.th.devops.biz.executor.DeployPlugins;
 import com.th.devops.biz.executor.ExecutorRegistry;
 import com.th.devops.biz.executor.StepContext;
 import com.th.devops.biz.executor.StepExecutor;
@@ -25,19 +25,20 @@ import com.th.devops.biz.executor.StepResult;
 import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
-import com.th.devops.biz.mapper.DeployTargetMapper;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.ReleaseDeployMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
 import com.th.devops.biz.mapper.ReleaseStageMapper;
-import com.th.devops.biz.service.IDeployTargetService;
 import com.th.devops.biz.service.IEnvVariableService;
 import com.th.devops.biz.service.IGateService;
 import com.th.devops.biz.service.INotifyService;
+import com.th.devops.biz.util.DeployConfigUtil;
 import com.th.devops.biz.util.LogUtil;
+import com.th.devops.biz.util.MaskUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -45,7 +46,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 /**
- * 发布编排：部署 → 冒烟，失败保留现场
+ * 发布编排：逐条部署 → 冒烟，失败保留现场
  */
 @Slf4j
 @Component
@@ -54,12 +55,10 @@ public class ReleaseOrchestrator {
 
     private final ReleaseMapper releaseMapper;
     private final ReleaseStageMapper releaseStageMapper;
+    private final ReleaseDeployMapper releaseDeployMapper;
     private final AppMapper appMapper;
-    private final EnvMapper envMapper;
     private final AppEnvMapper appEnvMapper;
     private final ArtifactMapper artifactMapper;
-    private final DeployTargetMapper deployTargetMapper;
-    private final IDeployTargetService deployTargetService;
     private final IEnvVariableService envVariableService;
     private final CipherTemplate cipherTemplate;
     private final ExecutorRegistry executorRegistry;
@@ -140,61 +139,118 @@ public class ReleaseOrchestrator {
         stage.setStatus(StageStatusEnum.RUNNING.getCode());
         stage.setStartedAt(start);
         releaseStageMapper.updateById(stage);
+        List<String> secrets = new ArrayList<>();
         try {
             Artifact artifact = artifactMapper.selectById(release.getArtifactId());
             if (artifact == null) {
                 throw new IllegalStateException("发布制品不存在");
             }
-            AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
-                    .eq(AppEnv::getAppId, release.getAppId()).eq(AppEnv::getEnvId, release.getEnvId()));
-            if (appEnv == null) {
-                throw new IllegalStateException("应用环境绑定不存在");
+            AppEnv env = appEnvMapper.selectById(release.getEnvId());
+            if (env == null) {
+                throw new IllegalStateException("发布环境不存在");
             }
-            DeployTarget target = appEnv.getTargetId() == null ? null
-                    : deployTargetMapper.selectById(appEnv.getTargetId());
-            if (target == null) {
-                target = deployTargetMapper.selectOne(Wrappers.<DeployTarget>lambdaQuery()
-                        .eq(DeployTarget::getEnvId, release.getEnvId())
-                        .orderByAsc(DeployTarget::getCreateTime).last("limit 1"));
+            List<ReleaseDeploy> deploys = releaseDeployMapper.selectList(Wrappers.<ReleaseDeploy>lambdaQuery()
+                    .eq(ReleaseDeploy::getReleaseId, release.getId()).orderByAsc(ReleaseDeploy::getId));
+            if (deploys.isEmpty()) {
+                throw new IllegalStateException("发布单没有部署明细");
             }
-            if (target == null) {
-                throw new IllegalStateException("环境未配置部署目标");
+            Map<String, String> envVars = envVariableService.resolvedValues(release.getEnvId());
+            secrets.addAll(envVariableService.secretValues(release.getEnvId()));
+            String plugin = DeployPlugins.pluginOf(release.getDeployType());
+            List<String> failed = new ArrayList<>();
+            StringBuilder summary = new StringBuilder();
+            int lastExitCode = 0;
+            boolean aborted = false;
+            for (ReleaseDeploy item : deploys) {
+                if (aborted) {
+                    item.setStatus(StageStatusEnum.SKIPPED.getCode());
+                    item.setErrorMsg("前序部署失败，未执行");
+                    item.setFinishedAt(new Date());
+                    releaseDeployMapper.updateById(item);
+                    continue;
+                }
+                StepResult result = executeOne(release, item, artifact, plugin, envVars, secrets);
+                summary.append(item.getDeployName()).append('：')
+                        .append(result.isSuccess() ? "成功" : "失败（" + StrUtil.toStr(result.getMessage()) + "）")
+                        .append('\n');
+                if (!result.isSuccess()) {
+                    failed.add(item.getDeployName());
+                    lastExitCode = result.getExitCode() == null ? 1 : result.getExitCode();
+                    if (!FlagEnum.YES.getCode().equals(item.getContinueOnError())) {
+                        aborted = true;
+                    }
+                }
             }
-            Map<String, Object> config = deployTargetService.decryptConfig(target);
-            Map<String, Object> params = StrUtil.isNotBlank(release.getDeployParams())
-                    ? parseParams(release.getDeployParams()) : parseParams(appEnv.getDeployParams());
-            StepContext context = new StepContext();
-            context.setAppId(release.getAppId());
-            context.setReleaseId(release.getId());
-            context.setImage(artifact.getImage());
-            context.setTag(artifact.getTag());
-            context.setTargetConfig(config);
-            context.setDeployParams(params);
-            context.setTaskParams(params);
-            context.setStrategy(release.getStrategy());
-            context.setEnvVars(envVariableService.resolvedValues(release.getEnvId()));
-            context.setSensitiveValues(envVariableService.secretValues(release.getEnvId()));
-            applyScriptContext(context, release);
-            StepExecutor executor = executorRegistry.get(pluginOf(target.getType()));
-            StepResult result = executor.execute(context);
-            stage.setExitCode(result.getExitCode());
-            stage.setTargetState(targetState(release, artifact, target, params));
-            List<String> secrets = new java.util.ArrayList<>(sensitiveValues(params));
-            secrets.addAll(context.getSensitiveValues());
-            finishStage(stage, result.isSuccess() ? StageStatusEnum.SUCCESS : StageStatusEnum.FAILED,
-                    result.getMessage(), result.getLog(), secrets);
+            stage.setExitCode(lastExitCode);
+            stage.setTargetState(targetStates(deploys));
+            if (!failed.isEmpty()) {
+                StepResult result = StepResult.fail(lastExitCode, "以下部署失败：" + String.join("、", failed),
+                        summary.toString());
+                finishStage(stage, StageStatusEnum.FAILED, result.getMessage(), result.getLog(), secrets);
+                return result;
+            }
+            StepResult result = StepResult.success(summary.toString());
+            finishStage(stage, StageStatusEnum.SUCCESS, null, result.getLog(), secrets);
             return result;
         } catch (Exception e) {
             stage.setExitCode(1);
             StepResult result = StepResult.fail(1, e.getMessage(), null);
-            finishStage(stage, StageStatusEnum.FAILED, e.getMessage(), null);
+            finishStage(stage, StageStatusEnum.FAILED, e.getMessage(), null, secrets);
             return result;
         }
     }
 
+    /**
+     * 执行一条部署，结果落到发布部署明细
+     */
+    private StepResult executeOne(Release release, ReleaseDeploy item, Artifact artifact, String plugin,
+                                  Map<String, String> envVars, List<String> secrets) {
+        Date start = new Date();
+        item.setStatus(StageStatusEnum.RUNNING.getCode());
+        item.setStartedAt(start);
+        releaseDeployMapper.updateById(item);
+        Map<String, Object> credential = decryptCredential(item);
+        credential.forEach((key, value) -> {
+            if (value != null && MaskUtil.isSensitiveKey(key)) {
+                secrets.add(String.valueOf(value));
+            }
+        });
+        Map<String, Object> params = parseParams(item.getDeployParams());
+        StepContext context = new StepContext();
+        context.setAppId(release.getAppId());
+        context.setReleaseId(release.getId());
+        context.setImage(artifact.getImage());
+        context.setTag(artifact.getTag());
+        context.setTargetConfig(DeployConfigUtil.targetConfig(item.getHost(), item.getPort(),
+                item.getUsername(), credential));
+        context.setDeployParams(params);
+        context.setTaskParams(params);
+        context.setStrategy(release.getStrategy());
+        context.setEnvVars(envVars);
+        context.setSensitiveValues(secrets);
+        applyScriptContext(context, item);
+        StepResult result;
+        try {
+            StepExecutor executor = executorRegistry.get(plugin);
+            result = executor.execute(context);
+        } catch (Exception e) {
+            result = StepResult.fail(1, e.getMessage(), null);
+        }
+        Date finish = new Date();
+        item.setStatus(result.isSuccess() ? StageStatusEnum.SUCCESS.getCode() : StageStatusEnum.FAILED.getCode());
+        item.setExitCode(result.getExitCode());
+        item.setErrorMsg(result.isSuccess() ? null : result.getMessage());
+        item.setLogSegment(LogUtil.truncate(LogUtil.redact(result.getLog(), secrets),
+                DevopsConst.LOG_SEGMENT_MAX_BYTES));
+        item.setTargetState(targetState(release, item, artifact, params));
+        item.setFinishedAt(finish);
+        item.setDuration(duration(start, finish));
+        releaseDeployMapper.updateById(item);
+        return result;
+    }
+
     private StepResult executeSmoke(Release release, ReleaseStage stage) {
-        Map<String, Object> params = parseParams(release.getDeployParams());
-        String url = params.get("smokeUrl") == null ? null : String.valueOf(params.get("smokeUrl"));
+        String url = release.getSmokeUrl();
         if (StrUtil.isBlank(url)) {
             finishStage(stage, StageStatusEnum.SKIPPED, "未配置冒烟地址", null);
             return StepResult.success("skipped");
@@ -208,8 +264,8 @@ public class ReleaseOrchestrator {
         context.setReleaseId(release.getId());
         Map<String, Object> taskParams = new HashMap<>();
         taskParams.put("url", url);
-        if (params.get("smokeExpectStatus") != null) {
-            taskParams.put("expectStatus", params.get("smokeExpectStatus"));
+        if (release.getSmokeExpectStatus() != null) {
+            taskParams.put("expectStatus", release.getSmokeExpectStatus());
         }
         context.setTaskParams(taskParams);
         StepResult result = executorRegistry.get("http-check").execute(context);
@@ -220,30 +276,38 @@ public class ReleaseOrchestrator {
         return result;
     }
 
-    /**
-     * 目标状态快照：记录实际部署目标与镜像，便于失败现场核对
-     */
-    private void applyScriptContext(StepContext context, Release release) {
-        context.setScriptMode(release.getDeployScriptMode());
-        context.setScriptPath(release.getDeployScriptPath());
-        context.setScriptShell(release.getDeployScriptShell());
-        context.setContinueOnError(release.getContinueOnError());
-        if (ScriptModeEnum.INLINE.getCode().equals(release.getDeployScriptMode())
-                && StrUtil.isNotBlank(release.getDeployScriptCipher())) {
+    private void applyScriptContext(StepContext context, ReleaseDeploy item) {
+        context.setScriptMode(item.getScriptMode());
+        context.setScriptPath(item.getScriptPath());
+        context.setScriptShell(item.getScriptShell());
+        context.setContinueOnError(item.getContinueOnError());
+        if (ScriptModeEnum.INLINE.getCode().equals(item.getScriptMode())
+                && StrUtil.isNotBlank(item.getScriptCipher())) {
             try {
-                context.setScript(cipherTemplate.decrypt(release.getDeployScriptCipher()));
+                context.setScript(cipherTemplate.decrypt(item.getScriptCipher()));
             } catch (Exception e) {
                 throw new IllegalStateException("部署脚本解密失败");
             }
         }
     }
 
-    private String targetState(Release release, Artifact artifact, DeployTarget target, Map<String, Object> params) {
+    private Map<String, Object> decryptCredential(ReleaseDeploy item) {
+        if (StrUtil.isBlank(item.getCredentialCipher())) {
+            return Map.of();
+        }
+        Map<String, Object> credential = JsonUtil.toBean(cipherTemplate.decrypt(item.getCredentialCipher()), Map.class);
+        return credential == null ? Map.of() : credential;
+    }
+
+    /**
+     * 单条部署的目标状态快照
+     */
+    private String targetState(Release release, ReleaseDeploy item, Artifact artifact, Map<String, Object> params) {
         Map<String, Object> state = new HashMap<>();
-        state.put("appId", release.getAppId());
-        state.put("envId", release.getEnvId());
-        state.put("targetId", target.getId());
-        state.put("targetType", target.getType());
+        state.put("deployId", item.getDeployId());
+        state.put("deployName", item.getDeployName());
+        state.put("host", item.getHost());
+        state.put("deployType", release.getDeployType());
         state.put("image", artifact.getImage());
         state.put("tag", artifact.getTag());
         state.put("strategy", release.getStrategy());
@@ -251,6 +315,14 @@ public class ReleaseOrchestrator {
         state.put("workload", params.get("workload"));
         state.put("container", params.get("container"));
         return JsonUtil.toJson(state);
+    }
+
+    private String targetStates(List<ReleaseDeploy> deploys) {
+        List<Map<String, Object>> states = new ArrayList<>();
+        for (ReleaseDeploy item : deploys) {
+            states.add(parseParams(item.getTargetState()));
+        }
+        return JsonUtil.toJson(states);
     }
 
     private void failRelease(Release release, ReleaseStage stage, String message) {
@@ -269,11 +341,11 @@ public class ReleaseOrchestrator {
     }
 
     private void finishStage(ReleaseStage stage, StageStatusEnum status, String error, String log) {
-        finishStage(stage, status, error, log, java.util.List.of());
+        finishStage(stage, status, error, log, List.of());
     }
 
     private void finishStage(ReleaseStage stage, StageStatusEnum status, String error, String log,
-                             java.util.List<String> secrets) {
+                             List<String> secrets) {
         Date now = new Date();
         stage.setStatus(status.getCode());
         stage.setErrorMsg(error);
@@ -285,12 +357,12 @@ public class ReleaseOrchestrator {
 
     private void notifyRelease(Release release, NotifyEventEnum event, String statusText) {
         App app = appMapper.selectById(release.getAppId());
-        Env env = envMapper.selectById(release.getEnvId());
+        AppEnv env = appEnvMapper.selectById(release.getEnvId());
         Artifact artifact = artifactMapper.selectById(release.getArtifactId());
         Map<String, Object> context = new HashMap<>();
         context.put("appName", app == null ? "-" : app.getCode() + " / " + app.getName());
         context.put("pipelineName", "-");
-        context.put("envId", release.getEnvId());
+        context.put("envType", env == null ? null : env.getType());
         context.put("envName", env == null ? "-" : env.getName());
         context.put("statusText", statusText);
         context.put("triggerAccount", release.getOperator() == null ? "-" : String.valueOf(release.getOperator()));
@@ -300,34 +372,12 @@ public class ReleaseOrchestrator {
         notifyService.dispatch(event, context);
     }
 
-    private java.util.List<String> sensitiveValues(Map<String, Object> params) {
-        java.util.List<String> values = new java.util.ArrayList<>();
-        params.forEach((key, value) -> {
-            if (com.th.devops.biz.util.MaskUtil.isSensitiveKey(key) && value != null) {
-                values.add(String.valueOf(value));
-            }
-        });
-        return values;
-    }
-
-    private String pluginOf(Integer targetType) {
-        TargetTypeEnum type = TargetTypeEnum.of(targetType);
-        if (type == null) {
-            throw new IllegalStateException("部署目标类型不合法");
-        }
-        return switch (type) {
-            case SSH -> "ssh-deploy";
-            case DOCKER -> "docker-deploy";
-            case K8S -> "k8s-deploy";
-        };
-    }
-
     @SuppressWarnings("unchecked")
     private Map<String, Object> parseParams(String json) {
         if (StrUtil.isBlank(json)) {
             return new HashMap<>();
         }
-        Map<String, Object> map = com.th.common.core.utils.JsonUtil.toBean(json, Map.class);
+        Map<String, Object> map = JsonUtil.toBean(json, Map.class);
         return map == null ? new HashMap<>() : map;
     }
 

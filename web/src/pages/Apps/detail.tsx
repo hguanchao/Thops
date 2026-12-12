@@ -16,8 +16,9 @@ import {
   Space,
   Table,
   Tabs,
+  Tag,
 } from "antd";
-import { ArrowLeft, GitBranch, Play, Plus, Trash2, Webhook } from "lucide-react";
+import { ArrowLeft, GitBranch, Pencil, Play, Plus, Trash2, Webhook, Wifi } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import {
   appBranches,
@@ -26,31 +27,32 @@ import {
   appMembers,
   appOverview,
   bindRepo,
-  deleteAppEnvs,
+  deleteAppDeploys,
   deleteAppMembers,
+  deleteEnvs,
   generateWebhook,
-  listEnvs,
-  pageAppEnvs,
-  pageDeployTargets,
+  pageAppDeploys,
+  pageEnvs,
   pagePipelines,
   pageRepos,
-  saveAppEnv,
   saveAppMember,
+  testAppDeploy,
   triggerApp,
 } from "@/api/devops";
 import { notifyError } from "@/api/request";
 import { pageList as systemPageList } from "@/api/system";
+import AppDeployModal from "@/components/AppDeployModal";
+import EnvModal from "@/components/EnvModal";
 import StatusTag from "@/components/StatusTag";
-import { APP_STATUS, ENV_TYPE, MEMBER_ROLE, RELEASE_STATUS, RUN_STATUS, TARGET_TYPE } from "@/constants/devops";
+import { APP_STATUS, DEPLOY_TYPE, ENV_TYPE, MEMBER_ROLE, RELEASE_STATUS, RUN_STATUS } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
 import { useAuthStore } from "@/stores/auth";
 import type {
-  AppEnvVO,
+  AppDeployVO,
   AppMemberVO,
   AppOverviewVO,
   AppVO,
   CommitVO,
-  DeployTargetVO,
   EnvVO,
   PipelineVO,
   RepoVO,
@@ -64,6 +66,12 @@ interface UserSummary {
   nickname?: string;
 }
 
+const SCRIPT_MODE: Record<number, string> = {
+  1: "远程脚本",
+  2: "手动脚本",
+  3: "任务脚本",
+};
+
 export default function AppDetailPage() {
   const { id = "" } = useParams();
   const { message } = App.useApp();
@@ -71,11 +79,9 @@ export default function AppDetailPage() {
   const [app, setApp] = useState<AppVO>();
   const [overview, setOverview] = useState<AppOverviewVO>();
   const [members, setMembers] = useState<AppMemberVO[]>([]);
-  const [appEnvs, setAppEnvs] = useState<AppEnvVO[]>([]);
+  const [envs, setEnvs] = useState<EnvVO[]>([]);
   const [pipelines, setPipelines] = useState<PipelineVO[]>([]);
   const [repos, setRepos] = useState<RepoVO[]>([]);
-  const [envs, setEnvs] = useState<EnvVO[]>([]);
-  const [targets, setTargets] = useState<DeployTargetVO[]>([]);
   const [users, setUsers] = useState<UserSummary[]>([]);
   const currentUser = useAuthStore((state) => state.user);
   const [branches, setBranches] = useState<string[]>([]);
@@ -87,24 +93,29 @@ export default function AppDetailPage() {
   const [webhook, setWebhook] = useState<WebhookVO>();
   const [memberOpen, setMemberOpen] = useState(false);
   const [memberForm] = Form.useForm();
-  const [envOpen, setEnvOpen] = useState(false);
-  const [envForm] = Form.useForm();
   const [bindRepoId, setBindRepoId] = useState<string>();
+
+  const [envOpen, setEnvOpen] = useState(false);
+  const [editingEnv, setEditingEnv] = useState<EnvVO>();
+  const [deployEnv, setDeployEnv] = useState<EnvVO>();
+  const [deploys, setDeploys] = useState<AppDeployVO[]>([]);
+  const [deployOpen, setDeployOpen] = useState(false);
+  const [editingDeploy, setEditingDeploy] = useState<AppDeployVO>();
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [detail, ov, memberList, appEnvPage, pipelinePage] = await Promise.all([
+      const [detail, ov, memberList, envPage, pipelinePage] = await Promise.all([
         appDetail(id),
         appOverview(id),
         appMembers(id),
-        pageAppEnvs({ current: 1, size: 100, appId: id }),
+        pageEnvs({ current: 1, size: 200, appId: id }),
         pagePipelines({ current: 1, size: 100, appId: id }),
       ]);
       setApp(detail);
       setOverview(ov);
       setMembers(memberList);
-      setAppEnvs(appEnvPage.records);
+      setEnvs(envPage.records);
       setPipelines(pipelinePage.records);
       setBindRepoId(detail.repoId);
     } catch (error) {
@@ -112,11 +123,18 @@ export default function AppDetailPage() {
     }
   }, [id]);
 
+  const loadDeploys = async (envId: string) => {
+    try {
+      const data = await pageAppDeploys({ current: 1, size: 200, envId });
+      setDeploys(data.records);
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
   useEffect(() => {
     void load();
     void pageRepos({ current: 1, size: 100 }).then((data) => setRepos(data.records)).catch(() => setRepos([]));
-    void listEnvs().then(setEnvs).catch(() => setEnvs([]));
-    void pageDeployTargets({ current: 1, size: 200 }).then((data) => setTargets(data.records)).catch(() => setTargets([]));
     void systemPageList<UserSummary>("user", { current: 1, size: 200 })
       .then((data) => setUsers(data.records))
       .catch(() => setUsers([]));
@@ -157,7 +175,7 @@ export default function AppDetailPage() {
     triggerForm.setFieldsValue({
       pipelineId: app?.mainPipelineId ?? pipelines[0]?.id,
       branch: app?.defaultBranch,
-      envId: appEnvs[0]?.envId,
+      envId: envs.find((item) => item.status === 1)?.id,
     });
     setTriggerOpen(true);
   };
@@ -217,30 +235,49 @@ export default function AppDetailPage() {
     }
   };
 
-  const saveAppEnvBinding = async () => {
-    const values = await envForm.validateFields();
-    let deployParams: Record<string, unknown> = {};
-    if (values.deployParams) {
-      try {
-        deployParams = JSON.parse(values.deployParams) as Record<string, unknown>;
-      } catch {
-        message.error("部署参数不是合法 JSON");
-        return;
-      }
+  const openDeploys = (env: EnvVO) => {
+    setDeployEnv(env);
+    setDeploys([]);
+    void loadDeploys(env.id);
+  };
+
+  const openDeploy = (deploy?: AppDeployVO) => {
+    setEditingDeploy(deploy);
+    setDeployOpen(true);
+  };
+
+  const refreshDeployEnv = async () => {
+    if (deployEnv) {
+      await loadDeploys(deployEnv.id);
     }
+  };
+
+  const testDeploy = async (deployId: string) => {
     try {
-      await saveAppEnv({ appId: id, envId: values.envId, targetId: values.targetId, deployParams });
-      message.success("保存成功");
-      setEnvOpen(false);
-      await load();
+      const result = await testAppDeploy(deployId);
+      if (result.passed) {
+        message.success(`连接成功，耗时 ${result.latencyMs ?? 0}ms`);
+      } else {
+        message.error(result.message ?? "连接失败");
+      }
     } catch (error) {
       notifyError(error);
     }
   };
 
-  const removeAppEnv = async (bindingId: string) => {
+  const removeDeploy = async (deployId: string) => {
     try {
-      await deleteAppEnvs([bindingId]);
+      await deleteAppDeploys([deployId]);
+      message.success("已删除");
+      await refreshDeployEnv();
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  const removeEnv = async (envId: string) => {
+    try {
+      await deleteEnvs([envId]);
       message.success("已删除");
       await load();
     } catch (error) {
@@ -261,7 +298,7 @@ export default function AppDetailPage() {
         {app ? `${app.name}（${app.code}）` : "应用详情"}{" "}
         {app && <StatusTag map={APP_STATUS} value={app.status} />}
       </h2>
-      <p className="page-desc">应用运行态、成员、代码源与环境绑定的统一入口。</p>
+      <p className="page-desc">应用运行态、成员、代码源与环境的统一入口。</p>
 
       {app && (
         <Card style={{ marginBottom: 16 }}>
@@ -347,7 +384,7 @@ export default function AppDetailPage() {
                   </Card>
                   <Card title="环境状态" size="small">
                     {(overview?.envStatuses ?? []).length === 0 ? (
-                      <Empty description="尚未绑定环境" />
+                      <Empty description="尚未配置环境" />
                     ) : (
                       <Space direction="vertical" style={{ width: "100%" }}>
                         {overview?.envStatuses.map((item) => (
@@ -467,51 +504,64 @@ export default function AppDetailPage() {
           },
           {
             key: "envs",
-            label: "环境绑定",
+            label: "环境",
             children: (
               <Card
                 size="small"
                 extra={
-                  can("thops:appEnv:save") && (
+                  can("thops:env:save") && (
                     <Button
                       size="small"
                       icon={<Plus size={14} />}
                       onClick={() => {
-                        envForm.resetFields();
+                        setEditingEnv(undefined);
                         setEnvOpen(true);
                       }}
                     >
-                      绑定环境
+                      新增环境
                     </Button>
                   )
                 }
               >
-                <Table<AppEnvVO>
+                <Table<EnvVO>
                   size="small"
                   rowKey="id"
                   pagination={false}
-                  dataSource={appEnvs}
+                  dataSource={envs}
+                  locale={{ emptyText: <Empty description="尚未配置环境" /> }}
                   columns={[
-                    {
-                      title: "环境",
-                      render: (_, row) => `${row.envName ?? row.envCode}（${ENV_TYPE[row.envType ?? 0] ?? "-"}）`,
-                    },
-                    { title: "部署目标", dataIndex: "targetName" },
-                    {
-                      title: "部署参数",
-                      dataIndex: "deployParams",
-                      ellipsis: true,
-                      render: (value: Record<string, unknown>) => <code>{JSON.stringify(value ?? {})}</code>,
-                    },
+                    { title: "环境", render: (_, row) => `${row.name}（${row.code}）` },
+                    { title: "类型", width: 90, render: (_, row) => <Tag>{ENV_TYPE[row.type]}</Tag> },
+                    { title: "部署方式", width: 100, render: (_, row) => <Tag>{DEPLOY_TYPE[row.deployType] ?? "-"}</Tag> },
+                    { title: "审批", width: 90, render: (_, row) => (row.requireApproval === 1 ? "强制" : "关闭") },
+                    { title: "发布窗口", dataIndex: "releaseWindow", width: 130 },
+                    { title: "冒烟", width: 90, render: (_, row) => (row.smokeUrl ? "已配置" : "-") },
                     {
                       title: "操作",
-                      width: 80,
-                      render: (_, row) =>
-                        can("thops:appEnv:deleted") && (
-                          <Popconfirm title="删除该绑定？" onConfirm={() => void removeAppEnv(row.id)}>
-                            <Button size="small" type="text" danger icon={<Trash2 size={14} />} />
-                          </Popconfirm>
-                        ),
+                      width: 220,
+                      render: (_, row) => (
+                        <Space>
+                          <Button size="small" type="link" onClick={() => openDeploys(row)}>
+                            部署配置
+                          </Button>
+                          {can("thops:env:save") && (
+                            <Button
+                              size="small"
+                              type="text"
+                              icon={<Pencil size={14} />}
+                              onClick={() => {
+                                setEditingEnv(row);
+                                setEnvOpen(true);
+                              }}
+                            />
+                          )}
+                          {can("thops:env:deleted") && (
+                            <Popconfirm title="删除该环境？" onConfirm={() => void removeEnv(row.id)}>
+                              <Button size="small" type="text" danger icon={<Trash2 size={14} />} />
+                            </Popconfirm>
+                          )}
+                        </Space>
+                      ),
                     },
                   ]}
                 />
@@ -540,7 +590,9 @@ export default function AppDetailPage() {
           <Form.Item name="envId" label="环境（含部署阶段时选择）">
             <Select
               allowClear
-              options={appEnvs.map((item) => ({ value: item.envId, label: item.envName ?? item.envCode }))}
+              options={envs
+                .filter((item) => item.status === 1)
+                .map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
             />
           </Form.Item>
           <Form.Item name="variablesText" label="运行变量 JSON（可选）" extra='例如 {"REGION":"sh"}'>
@@ -575,34 +627,81 @@ export default function AppDetailPage() {
         </Form>
       </Modal>
 
-      <Modal title="绑定环境" open={envOpen} onCancel={() => setEnvOpen(false)} onOk={() => void saveAppEnvBinding()} width={620}>
-        <Form form={envForm} layout="vertical" requiredMark={false}>
-          <Form.Item name="envId" label="环境" rules={[{ required: true, message: "请选择环境" }]}>
-            <Select
-              options={envs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
-              onChange={(value) => {
-                const firstTarget = targets.find((item) => item.envId === value);
-                envForm.setFieldsValue({ targetId: firstTarget?.id });
-              }}
-            />
-          </Form.Item>
-          <Form.Item name="targetId" label="部署目标">
-            <Select
-              allowClear
-              options={targets
-                .filter((item) => item.envId === envForm.getFieldValue("envId"))
-                .map((item) => ({ value: item.id, label: `${item.name}（${TARGET_TYPE[item.type]}）` }))}
-            />
-          </Form.Item>
-          <Form.Item
-            name="deployParams"
-            label="部署参数 JSON"
-            extra="SSH 需 targetDir；Docker 需 container；K8s 需 namespace/workload/container；冒烟可配 smokeUrl"
-          >
-            <Input.TextArea rows={5} placeholder={'{"targetDir":"/opt/app"}'} />
-          </Form.Item>
-        </Form>
+      <EnvModal
+        open={envOpen}
+        appId={id}
+        env={editingEnv}
+        onCancel={() => setEnvOpen(false)}
+        onSaved={() => {
+          setEnvOpen(false);
+          void load();
+        }}
+      />
+
+      <Modal
+        title={`部署配置 - ${deployEnv?.name ?? ""}（${DEPLOY_TYPE[deployEnv?.deployType ?? 0] ?? "-"}）`}
+        open={Boolean(deployEnv)}
+        onCancel={() => setDeployEnv(undefined)}
+        footer={null}
+        width={960}
+      >
+        <Space style={{ marginBottom: 12 }}>
+          {can("thops:appDeploy:save") && (
+            <Button type="primary" icon={<Plus size={14} />} onClick={() => openDeploy()}>
+              新增部署
+            </Button>
+          )}
+        </Space>
+        <Table<AppDeployVO>
+          size="small"
+          rowKey="id"
+          pagination={false}
+          dataSource={deploys}
+          locale={{ emptyText: <Empty description="尚未配置部署" /> }}
+          columns={[
+            { title: "名称", dataIndex: "name", width: 140 },
+            { title: "主机", dataIndex: "host" },
+            { title: "端口", dataIndex: "port", width: 80 },
+            { title: "用户名", dataIndex: "username", width: 110 },
+            {
+              title: "部署参数",
+              ellipsis: true,
+              render: (_, row) => <code>{JSON.stringify(row.deployParams ?? {})}</code>,
+            },
+            { title: "脚本来源", width: 100, render: (_, row) => SCRIPT_MODE[row.scriptMode ?? 3] },
+            {
+              title: "操作",
+              width: 150,
+              render: (_, row) => (
+                <Space>
+                  {can("thops:appDeploy:test") && (
+                    <Button size="small" type="text" icon={<Wifi size={14} />} onClick={() => void testDeploy(row.id)} />
+                  )}
+                  {can("thops:appDeploy:save") && (
+                    <Button size="small" type="text" icon={<Pencil size={14} />} onClick={() => openDeploy(row)} />
+                  )}
+                  {can("thops:appDeploy:deleted") && (
+                    <Popconfirm title="删除该部署？" onConfirm={() => void removeDeploy(row.id)}>
+                      <Button size="small" type="text" danger icon={<Trash2 size={14} />} />
+                    </Popconfirm>
+                  )}
+                </Space>
+              ),
+            },
+          ]}
+        />
       </Modal>
+
+      <AppDeployModal
+        open={deployOpen}
+        env={deployEnv}
+        deploy={editingDeploy}
+        onCancel={() => setDeployOpen(false)}
+        onSaved={() => {
+          setDeployOpen(false);
+          void refreshDeployEnv();
+        }}
+      />
     </>
   );
 }

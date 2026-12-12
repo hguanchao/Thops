@@ -222,6 +222,8 @@ export interface RunTaskVO {
   id: ID;
   taskKey: string;
   plugin: string;
+  deployId?: ID;
+  deployName?: string;
   status: number;
   exitCode?: number;
   startedAt?: string;
@@ -325,10 +327,7 @@ export interface ReleaseVO {
   type: number;
   status: number;
   strategy: number;
-  deployScriptMode?: number;
-  deployScriptPath?: string;
-  deployScriptShell?: string;
-  continueOnError?: number;
+  deployType?: number;
   changeDesc?: string;
   operator?: ID;
   rollbackFrom?: ID;
@@ -353,7 +352,27 @@ export interface ReleaseStageVO {
   logSegment?: string;
 }
 
+export interface ReleaseDeployVO {
+  id: ID;
+  deployId?: ID;
+  deployName: string;
+  host?: string;
+  port?: number;
+  username?: string;
+  deployParams?: string;
+  scriptMode?: number;
+  scriptPath?: string;
+  status: number;
+  exitCode?: number;
+  errorMsg?: string;
+  startedAt?: string;
+  finishedAt?: string;
+  duration?: number;
+  logSegment?: string;
+}
+
 export interface ReleaseDetailVO extends ReleaseVO {
+  deploys: ReleaseDeployVO[];
   stages: ReleaseStageVO[];
   approvals: ApprovalVO[];
   gates: GateResultVO[];
@@ -377,27 +396,37 @@ export interface GateThreshold {
 
 export interface EnvVO {
   id: ID;
+  appId: ID;
   code: string;
   name: string;
   type: number;
+  deployType: number;
   requireApproval: number;
   releaseWindow?: string;
   approvers?: ApproverConfig[];
   gates?: GateThreshold[];
+  smokeUrl?: string;
+  smokeExpectStatus?: number;
   sort: number;
   status: number;
   createTime?: string;
 }
 
-export interface DeployTargetVO {
+export interface AppDeployVO {
   id: ID;
   envId: ID;
-  envName?: string;
+  deployType?: number;
   name: string;
-  type: number;
-  config: Record<string, unknown>;
-  remark?: string;
-  status: number;
+  host?: string;
+  port?: number;
+  username?: string;
+  credential?: Record<string, unknown>;
+  deployParams: Record<string, unknown>;
+  scriptMode?: number;
+  scriptPath?: string;
+  scriptConfigured?: boolean;
+  scriptShell?: string;
+  continueOnError?: number;
   createTime?: string;
 }
 
@@ -410,24 +439,6 @@ export interface EnvVariableVO {
   secret: number;
   remark?: string;
   createTime?: string;
-}
-
-export interface AppEnvVO {
-  id: ID;
-  appId: ID;
-  appName?: string;
-  envId: ID;
-  envCode?: string;
-  envName?: string;
-  envType?: number;
-  targetId?: ID;
-  targetName?: string;
-  deployParams: Record<string, unknown>;
-  scriptMode?: number;
-  scriptPath?: string;
-  scriptConfigured?: boolean;
-  scriptShell?: string;
-  continueOnError?: number;
 }
 
 /* ---------------- M8 审批与门禁 ---------------- */
@@ -480,8 +491,7 @@ export interface NotifyChannelVO {
   targetMode?: number;
   appId?: ID;
   memberRoles?: string[];
-  envId?: ID;
-  envName?: string;
+  envType?: number;
   events: number[];
   enabled: number;
   remark?: string;

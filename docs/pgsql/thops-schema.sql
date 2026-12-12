@@ -146,47 +146,105 @@ CREATE INDEX idx_dev_app_main_pipeline_id ON dev_app (main_pipeline_id);
 -- ----------------------------
 
 -- ----------------------------
+-- Table structure for dev_app_deploy
+-- ----------------------------
+DROP TABLE IF EXISTS dev_app_deploy;
+CREATE TABLE dev_app_deploy (
+    id                bigint       NOT NULL,
+    env_id            bigint       NOT NULL,
+    name              varchar(64)  NOT NULL,
+    host              varchar(255),
+    port              integer,
+    username          varchar(64),
+    credential_cipher text,
+    deploy_params     jsonb,
+    script_mode       smallint     NOT NULL DEFAULT 3,
+    script_path       varchar(512),
+    script_cipher     text,
+    script_shell      varchar(16)  NOT NULL DEFAULT 'bash',
+    continue_on_error smallint     NOT NULL DEFAULT 0,
+    create_user       bigint,
+    create_time       timestamp(0),
+    update_user       bigint,
+    update_time       timestamp(0),
+    is_deleted        smallint     NOT NULL DEFAULT 0,
+    CONSTRAINT pk_dev_app_deploy PRIMARY KEY (id)
+);
+COMMENT ON TABLE dev_app_deploy IS '应用部署表：应用环境下的一台服务器或一个集群';
+COMMENT ON COLUMN dev_app_deploy.id IS '主键id';
+COMMENT ON COLUMN dev_app_deploy.env_id IS '应用环境id（dev_app_env.id）';
+COMMENT ON COLUMN dev_app_deploy.name IS '部署名称，环境内唯一，如 web-01';
+COMMENT ON COLUMN dev_app_deploy.host IS '主机地址：SSH/Docker 必填（IP、域名或 tcp://host:port）；K8s 可空';
+COMMENT ON COLUMN dev_app_deploy.port IS 'SSH 端口，空表示 22；Docker/K8s 为空';
+COMMENT ON COLUMN dev_app_deploy.username IS 'SSH 登录用户名';
+COMMENT ON COLUMN dev_app_deploy.credential_cipher IS '凭据的 AES-GCM 密文 JSON：SSH {password,privateKey,passphrase}；Docker {certPath}；K8s {kubeconfig,inCluster}';
+COMMENT ON COLUMN dev_app_deploy.deploy_params IS '部署参数 JSON：SSH {targetDir}；Docker {container,ports,volume,env}；K8s {namespace,workload,container}';
+COMMENT ON COLUMN dev_app_deploy.script_mode IS '脚本来源 1=远程路径 2=手动脚本 3=流水线任务脚本';
+COMMENT ON COLUMN dev_app_deploy.script_path IS '远程脚本路径，script_mode=1 时必填';
+COMMENT ON COLUMN dev_app_deploy.script_cipher IS '手动脚本内容的 AES-GCM 密文，script_mode=2 时使用';
+COMMENT ON COLUMN dev_app_deploy.script_shell IS '脚本解释器 bash/sh';
+COMMENT ON COLUMN dev_app_deploy.continue_on_error IS '失败后是否继续下一条部署 0=否 1=是';
+COMMENT ON COLUMN dev_app_deploy.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_app_deploy.create_time IS '创建时间';
+COMMENT ON COLUMN dev_app_deploy.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_app_deploy.update_time IS '更新时间';
+COMMENT ON COLUMN dev_app_deploy.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE UNIQUE INDEX uk_dev_app_deploy_name ON dev_app_deploy (env_id, name) WHERE is_deleted = 0;
+
+-- ----------------------------
+-- Records of dev_app_deploy
+-- ----------------------------
+
+-- ----------------------------
 -- Table structure for dev_app_env
 -- ----------------------------
 DROP TABLE IF EXISTS dev_app_env;
 CREATE TABLE dev_app_env (
-    id            bigint      NOT NULL,
-    app_id        bigint      NOT NULL,
-    env_id        bigint      NOT NULL,
-    target_id     bigint,
-    deploy_params jsonb,
-    script_mode   smallint    NOT NULL DEFAULT 3,
-    script_path   varchar(512),
-    script_cipher text,
-    script_shell  varchar(16) NOT NULL DEFAULT 'bash',
-    continue_on_error smallint NOT NULL DEFAULT 0,
-    create_user   bigint,
-    create_time   timestamp(0),
-    update_user   bigint,
-    update_time   timestamp(0),
-    is_deleted    smallint    NOT NULL DEFAULT 0,
+    id                  bigint       NOT NULL,
+    app_id              bigint       NOT NULL,
+    code                varchar(32)  NOT NULL,
+    name                varchar(64)  NOT NULL,
+    type                smallint     NOT NULL,
+    deploy_type         smallint     NOT NULL,
+    require_approval    smallint     NOT NULL DEFAULT 0,
+    release_window      varchar(64),
+    approver_config     jsonb,
+    gate_config         jsonb,
+    smoke_url           varchar(512),
+    smoke_expect_status smallint,
+    sort                integer      NOT NULL DEFAULT 1,
+    status              smallint     NOT NULL DEFAULT 1,
+    create_user         bigint,
+    create_time         timestamp(0),
+    update_user         bigint,
+    update_time         timestamp(0),
+    is_deleted          smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_app_env PRIMARY KEY (id)
 );
-COMMENT ON TABLE dev_app_env IS '应用-环境绑定表';
+COMMENT ON TABLE dev_app_env IS '应用环境表：一行表示一个应用的一个环境';
 COMMENT ON COLUMN dev_app_env.id IS '主键id';
 COMMENT ON COLUMN dev_app_env.app_id IS '应用id';
-COMMENT ON COLUMN dev_app_env.env_id IS '环境id';
-COMMENT ON COLUMN dev_app_env.target_id IS '默认部署目标id，可空';
-COMMENT ON COLUMN dev_app_env.deploy_params IS '部署参数 JSON（namespace/workload/container/targetDir/smokeUrl 等）';
-COMMENT ON COLUMN dev_app_env.script_mode IS '脚本来源 1=远程路径 2=手动脚本 3=流水线任务脚本';
-COMMENT ON COLUMN dev_app_env.script_path IS '远程脚本路径，script_mode=1 时必填';
-COMMENT ON COLUMN dev_app_env.script_cipher IS '手动脚本内容的 AES-GCM 密文，script_mode=2 时使用';
-COMMENT ON COLUMN dev_app_env.script_shell IS '脚本解释器 bash/sh';
-COMMENT ON COLUMN dev_app_env.continue_on_error IS '单机失败后是否继续 0=否 1=是';
+COMMENT ON COLUMN dev_app_env.code IS '环境编码，应用内唯一，如 dev / staging / prod';
+COMMENT ON COLUMN dev_app_env.name IS '环境名称';
+COMMENT ON COLUMN dev_app_env.type IS '环境类型 1=DEV 2=STAGING 3=PROD';
+COMMENT ON COLUMN dev_app_env.deploy_type IS '部署方式 1=SSH 2=Docker 3=K8s';
+COMMENT ON COLUMN dev_app_env.require_approval IS '是否需要审批 0=否 1=是，生产环境默认 1';
+COMMENT ON COLUMN dev_app_env.release_window IS '发布窗口 HH:mm-HH:mm，空表示不限';
+COMMENT ON COLUMN dev_app_env.approver_config IS '审批流配置 JSON';
+COMMENT ON COLUMN dev_app_env.gate_config IS '发布门禁配置 JSON';
+COMMENT ON COLUMN dev_app_env.smoke_url IS '冒烟测试地址，发布部署成功后探测，留空跳过';
+COMMENT ON COLUMN dev_app_env.smoke_expect_status IS '冒烟期望的 HTTP 状态码，留空用执行器默认值 200';
+COMMENT ON COLUMN dev_app_env.sort IS '排序';
+COMMENT ON COLUMN dev_app_env.status IS '状态 1=启用 0=停用';
 COMMENT ON COLUMN dev_app_env.create_user IS '创建人用户id';
 COMMENT ON COLUMN dev_app_env.create_time IS '创建时间';
 COMMENT ON COLUMN dev_app_env.update_user IS '更新人用户id';
 COMMENT ON COLUMN dev_app_env.update_time IS '更新时间';
 COMMENT ON COLUMN dev_app_env.is_deleted IS '是否删除 0=否 1=是';
 
-CREATE UNIQUE INDEX uk_dev_app_env ON dev_app_env (app_id, env_id) WHERE is_deleted = 0;
-CREATE INDEX idx_dev_app_env_env_id ON dev_app_env (env_id);
-CREATE INDEX idx_dev_app_env_target_id ON dev_app_env (target_id);
+CREATE UNIQUE INDEX uk_dev_app_env_code ON dev_app_env (app_id, code) WHERE is_deleted = 0;
+CREATE INDEX idx_dev_app_env_type ON dev_app_env (type);
 
 -- ----------------------------
 -- Records of dev_app_env
@@ -263,7 +321,7 @@ COMMENT ON COLUMN dev_approval.id IS '主键id';
 COMMENT ON COLUMN dev_approval.release_id IS '发布单id，发布审批使用';
 COMMENT ON COLUMN dev_approval.run_id IS '运行id，运行内审批使用';
 COMMENT ON COLUMN dev_approval.stage_key IS '运行内审批对应的阶段标识';
-COMMENT ON COLUMN dev_approval.env_id IS '审批所属环境id，用于按环境推送渠道';
+COMMENT ON COLUMN dev_approval.env_id IS '审批所属应用环境id（dev_app_env.id），用于按环境类型推送渠道';
 COMMENT ON COLUMN dev_approval.type IS '审批类型 1=RELEASE 发布审批 2=EXEMPT 门禁豁免 3=RUN 流水线审批';
 COMMENT ON COLUMN dev_approval.status IS '审批状态 0=待处理 1=通过 2=拒绝 3=过期';
 COMMENT ON COLUMN dev_approval.level IS '当前审批级别，从 1 开始';
@@ -391,94 +449,6 @@ CREATE INDEX idx_dev_audit_log_action_created ON dev_audit_log (action, create_t
 -- ----------------------------
 
 -- ----------------------------
--- Table structure for dev_deploy_target
--- ----------------------------
-DROP TABLE IF EXISTS dev_deploy_target;
-CREATE TABLE dev_deploy_target (
-    id            bigint       NOT NULL,
-    env_id        bigint       NOT NULL,
-    name          varchar(64)  NOT NULL,
-    type          smallint     NOT NULL,
-    config_cipher text         NOT NULL,
-    remark        varchar(255),
-    status        smallint     NOT NULL DEFAULT 1,
-    create_user   bigint,
-    create_time   timestamp(0),
-    update_user   bigint,
-    update_time   timestamp(0),
-    is_deleted    smallint     NOT NULL DEFAULT 0,
-    CONSTRAINT pk_dev_deploy_target PRIMARY KEY (id)
-);
-COMMENT ON TABLE dev_deploy_target IS '部署目标表';
-COMMENT ON COLUMN dev_deploy_target.id IS '主键id';
-COMMENT ON COLUMN dev_deploy_target.env_id IS '所属环境id';
-COMMENT ON COLUMN dev_deploy_target.name IS '部署目标名称';
-COMMENT ON COLUMN dev_deploy_target.type IS '部署目标类型 1=SSH 2=DOCKER 3=K8S';
-COMMENT ON COLUMN dev_deploy_target.config_cipher IS '配置 JSON 的 AES-GCM 密文（SSH:host/port/username/password/privateKey；DOCKER:host；K8S:kubeconfig）';
-COMMENT ON COLUMN dev_deploy_target.remark IS '备注';
-COMMENT ON COLUMN dev_deploy_target.status IS '状态 1=正常 0=停用';
-COMMENT ON COLUMN dev_deploy_target.create_user IS '创建人用户id';
-COMMENT ON COLUMN dev_deploy_target.create_time IS '创建时间';
-COMMENT ON COLUMN dev_deploy_target.update_user IS '更新人用户id';
-COMMENT ON COLUMN dev_deploy_target.update_time IS '更新时间';
-COMMENT ON COLUMN dev_deploy_target.is_deleted IS '是否删除 0=否 1=是';
-
-CREATE INDEX idx_dev_deploy_target_env_id ON dev_deploy_target (env_id);
-CREATE INDEX idx_dev_deploy_target_env_status ON dev_deploy_target (env_id, status);
-CREATE INDEX idx_dev_deploy_target_type ON dev_deploy_target (type);
-
--- ----------------------------
--- Records of dev_deploy_target
--- ----------------------------
-
--- ----------------------------
--- Table structure for dev_env
--- ----------------------------
-DROP TABLE IF EXISTS dev_env;
-CREATE TABLE dev_env (
-    id               bigint       NOT NULL,
-    code             varchar(32)  NOT NULL,
-    name             varchar(64)  NOT NULL,
-    type             smallint     NOT NULL,
-    require_approval smallint     NOT NULL DEFAULT 0,
-    release_window   varchar(64),
-    approver_config  jsonb,
-    gate_config      jsonb,
-    sort             integer      NOT NULL DEFAULT 1,
-    status           smallint     NOT NULL DEFAULT 1,
-    create_user      bigint,
-    create_time      timestamp(0),
-    update_user      bigint,
-    update_time      timestamp(0),
-    is_deleted       smallint     NOT NULL DEFAULT 0,
-    CONSTRAINT pk_dev_env PRIMARY KEY (id)
-);
-COMMENT ON TABLE dev_env IS '环境表';
-COMMENT ON COLUMN dev_env.id IS '主键id';
-COMMENT ON COLUMN dev_env.code IS '环境编码，全局唯一';
-COMMENT ON COLUMN dev_env.name IS '环境名称';
-COMMENT ON COLUMN dev_env.type IS '环境类型 1=DEV 2=STAGING 3=PROD';
-COMMENT ON COLUMN dev_env.require_approval IS '是否需要审批 0=否 1=是';
-COMMENT ON COLUMN dev_env.release_window IS '发布窗口，格式 HH:mm-HH:mm';
-COMMENT ON COLUMN dev_env.approver_config IS '审批流配置 JSON，格式 [{type:USER/ROLE,ids:[]}]';
-COMMENT ON COLUMN dev_env.gate_config IS '发布门禁配置 JSON，格式 [{metric,operator,threshold,promql}]';
-COMMENT ON COLUMN dev_env.sort IS '排序值，越小越靠前';
-COMMENT ON COLUMN dev_env.status IS '状态 1=正常 0=停用';
-COMMENT ON COLUMN dev_env.create_user IS '创建人用户id';
-COMMENT ON COLUMN dev_env.create_time IS '创建时间';
-COMMENT ON COLUMN dev_env.update_user IS '更新人用户id';
-COMMENT ON COLUMN dev_env.update_time IS '更新时间';
-COMMENT ON COLUMN dev_env.is_deleted IS '是否删除 0=否 1=是';
-
-CREATE UNIQUE INDEX uk_dev_env_code ON dev_env (code) WHERE is_deleted = 0;
-CREATE INDEX idx_dev_env_type_status ON dev_env (type, status);
-CREATE INDEX idx_dev_env_sort ON dev_env (sort);
-
--- ----------------------------
--- Records of dev_env
--- ----------------------------
-
--- ----------------------------
 -- Table structure for dev_env_variable
 -- ----------------------------
 DROP TABLE IF EXISTS dev_env_variable;
@@ -497,9 +467,9 @@ CREATE TABLE dev_env_variable (
     is_deleted       smallint     NOT NULL DEFAULT 0,
     CONSTRAINT pk_dev_env_variable PRIMARY KEY (id)
 );
-COMMENT ON TABLE dev_env_variable IS '环境变量表';
+COMMENT ON TABLE dev_env_variable IS '应用环境变量表';
 COMMENT ON COLUMN dev_env_variable.id IS '主键id';
-COMMENT ON COLUMN dev_env_variable.env_id IS '所属环境id';
+COMMENT ON COLUMN dev_env_variable.env_id IS '所属应用环境id（dev_app_env.id）';
 COMMENT ON COLUMN dev_env_variable.group_code IS '变量组编码，用于变量组复用';
 COMMENT ON COLUMN dev_env_variable.var_key IS '变量名';
 COMMENT ON COLUMN dev_env_variable.var_value_cipher IS '变量值的 AES-GCM 密文';
@@ -684,7 +654,7 @@ CREATE TABLE dev_notify_channel (
     target_mode    smallint     NOT NULL DEFAULT 1,
     app_id         bigint,
     member_roles   varchar(64),
-    env_id         bigint,
+    env_type       smallint,
     event_codes    varchar(255),
     enabled        smallint     NOT NULL DEFAULT 1,
     remark         varchar(255),
@@ -707,7 +677,7 @@ COMMENT ON COLUMN dev_notify_channel.target_user IS '接收人，企微用|分�
 COMMENT ON COLUMN dev_notify_channel.target_mode IS '接收人来源 1=手动填写 2=按应用成员角色解析';
 COMMENT ON COLUMN dev_notify_channel.app_id IS '应用id，target_mode=2 时必填';
 COMMENT ON COLUMN dev_notify_channel.member_roles IS '应用成员角色编码，逗号分隔 OWNER/DEV/RELEASE';
-COMMENT ON COLUMN dev_notify_channel.env_id IS '环境id，空表示全局渠道';
+COMMENT ON COLUMN dev_notify_channel.env_type IS '环境类型 1=DEV 2=STAGING 3=PROD，空表示不限';
 COMMENT ON COLUMN dev_notify_channel.event_codes IS '订阅事件编码，逗号分隔，空表示全部';
 COMMENT ON COLUMN dev_notify_channel.enabled IS '是否启用 0=否 1=是';
 COMMENT ON COLUMN dev_notify_channel.remark IS '备注';
@@ -718,7 +688,7 @@ COMMENT ON COLUMN dev_notify_channel.update_time IS '更新时间';
 COMMENT ON COLUMN dev_notify_channel.is_deleted IS '是否删除 0=否 1=是';
 
 CREATE INDEX idx_dev_notify_channel_type_enabled ON dev_notify_channel (type, enabled);
-CREATE INDEX idx_dev_notify_channel_env_enabled ON dev_notify_channel (env_id, enabled);
+CREATE INDEX idx_dev_notify_channel_env_type_enabled ON dev_notify_channel (env_type, enabled);
 
 -- ----------------------------
 -- Records of dev_notify_channel
@@ -1113,12 +1083,9 @@ CREATE TABLE dev_release (
     strategy        smallint      NOT NULL DEFAULT 1,
     change_desc     varchar(1000),
     operator_id     bigint,
-    deploy_params   jsonb,
-    deploy_script_mode smallint NOT NULL DEFAULT 3,
-    deploy_script_path varchar(512),
-    deploy_script_cipher text,
-    deploy_script_shell varchar(16) NOT NULL DEFAULT 'bash',
-    continue_on_error smallint NOT NULL DEFAULT 0,
+    deploy_type     smallint      NOT NULL,
+    smoke_url       varchar(512),
+    smoke_expect_status smallint,
     rollback_from   bigint,
     started_at      timestamp(0),
     finished_at     timestamp(0),
@@ -1134,19 +1101,16 @@ CREATE TABLE dev_release (
 COMMENT ON TABLE dev_release IS '发布单表';
 COMMENT ON COLUMN dev_release.id IS '主键id';
 COMMENT ON COLUMN dev_release.app_id IS '应用id';
-COMMENT ON COLUMN dev_release.env_id IS '环境id';
+COMMENT ON COLUMN dev_release.env_id IS '应用环境id（dev_app_env.id）';
 COMMENT ON COLUMN dev_release.artifact_id IS '制品id';
 COMMENT ON COLUMN dev_release.type IS '发布类型 1=RELEASE 2=ROLLBACK';
 COMMENT ON COLUMN dev_release.status IS '发布状态 0=草稿 1=待审批 2=审批通过 3=部署中 4=已部署 5=失败 6=已回滚 7=已拒绝 8=已过期 9=已取消';
 COMMENT ON COLUMN dev_release.strategy IS '发布策略 1=ROLLING 2=RESTART';
 COMMENT ON COLUMN dev_release.change_desc IS '变更说明';
 COMMENT ON COLUMN dev_release.operator_id IS '发起人用户id';
-COMMENT ON COLUMN dev_release.deploy_params IS '部署参数快照 JSON';
-COMMENT ON COLUMN dev_release.deploy_script_mode IS '脚本来源快照 1=远程路径 2=手动脚本 3=流水线任务脚本';
-COMMENT ON COLUMN dev_release.deploy_script_path IS '远程脚本路径快照';
-COMMENT ON COLUMN dev_release.deploy_script_cipher IS '手动脚本内容密文快照';
-COMMENT ON COLUMN dev_release.deploy_script_shell IS '脚本解释器快照';
-COMMENT ON COLUMN dev_release.continue_on_error IS '单机失败后是否继续快照 0=否 1=是';
+COMMENT ON COLUMN dev_release.deploy_type IS '部署方式快照 1=SSH 2=Docker 3=K8s';
+COMMENT ON COLUMN dev_release.smoke_url IS '冒烟测试地址快照，空表示不冒烟';
+COMMENT ON COLUMN dev_release.smoke_expect_status IS '冒烟期望的 HTTP 状态码快照';
 COMMENT ON COLUMN dev_release.rollback_from IS '回滚来源发布单id';
 COMMENT ON COLUMN dev_release.started_at IS '开始时间';
 COMMENT ON COLUMN dev_release.finished_at IS '结束时间';
@@ -1166,6 +1130,75 @@ CREATE INDEX idx_dev_release_app_created ON dev_release (app_id, create_time DES
 
 -- ----------------------------
 -- Records of dev_release
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for dev_release_deploy
+-- ----------------------------
+DROP TABLE IF EXISTS dev_release_deploy;
+CREATE TABLE dev_release_deploy (
+    id                bigint        NOT NULL,
+    release_id        bigint        NOT NULL,
+    deploy_id         bigint,
+    deploy_name       varchar(64)   NOT NULL,
+    host              varchar(255),
+    port              integer,
+    username          varchar(64),
+    credential_cipher text,
+    deploy_params     jsonb,
+    script_mode       smallint      NOT NULL DEFAULT 3,
+    script_path       varchar(512),
+    script_cipher     text,
+    script_shell      varchar(16)   NOT NULL DEFAULT 'bash',
+    continue_on_error smallint      NOT NULL DEFAULT 0,
+    status            smallint      NOT NULL DEFAULT 0,
+    exit_code         integer,
+    log_segment       text,
+    target_state      jsonb,
+    error_msg         varchar(2000),
+    started_at        timestamp(0),
+    finished_at       timestamp(0),
+    duration_seconds  integer,
+    create_user       bigint,
+    create_time       timestamp(0),
+    update_user       bigint,
+    update_time       timestamp(0),
+    is_deleted        smallint      NOT NULL DEFAULT 0,
+    CONSTRAINT pk_dev_release_deploy PRIMARY KEY (id)
+);
+COMMENT ON TABLE dev_release_deploy IS '发布部署明细表：发布时每条部署的快照与执行结果';
+COMMENT ON COLUMN dev_release_deploy.id IS '主键id';
+COMMENT ON COLUMN dev_release_deploy.release_id IS '发布单id';
+COMMENT ON COLUMN dev_release_deploy.deploy_id IS '部署配置id（dev_app_deploy.id），配置已删除时为空';
+COMMENT ON COLUMN dev_release_deploy.deploy_name IS '部署名称快照';
+COMMENT ON COLUMN dev_release_deploy.host IS '主机地址快照';
+COMMENT ON COLUMN dev_release_deploy.port IS '端口快照';
+COMMENT ON COLUMN dev_release_deploy.username IS '用户名快照';
+COMMENT ON COLUMN dev_release_deploy.credential_cipher IS '凭据的 AES-GCM 密文快照';
+COMMENT ON COLUMN dev_release_deploy.deploy_params IS '部署参数快照 JSON';
+COMMENT ON COLUMN dev_release_deploy.script_mode IS '脚本来源快照 1=远程路径 2=手动脚本 3=流水线任务脚本';
+COMMENT ON COLUMN dev_release_deploy.script_path IS '远程脚本路径快照';
+COMMENT ON COLUMN dev_release_deploy.script_cipher IS '手动脚本内容密文快照';
+COMMENT ON COLUMN dev_release_deploy.script_shell IS '脚本解释器快照';
+COMMENT ON COLUMN dev_release_deploy.continue_on_error IS '失败后是否继续下一条部署 0=否 1=是';
+COMMENT ON COLUMN dev_release_deploy.status IS '执行状态 0=未开始 1=运行中 2=成功 3=失败 4=已跳过 5=已取消';
+COMMENT ON COLUMN dev_release_deploy.exit_code IS '退出码';
+COMMENT ON COLUMN dev_release_deploy.log_segment IS '日志分段，单段不超过 200KB';
+COMMENT ON COLUMN dev_release_deploy.target_state IS '目标状态快照 JSON';
+COMMENT ON COLUMN dev_release_deploy.error_msg IS '失败原因';
+COMMENT ON COLUMN dev_release_deploy.started_at IS '开始时间';
+COMMENT ON COLUMN dev_release_deploy.finished_at IS '结束时间';
+COMMENT ON COLUMN dev_release_deploy.duration_seconds IS '耗时(秒)';
+COMMENT ON COLUMN dev_release_deploy.create_user IS '创建人用户id';
+COMMENT ON COLUMN dev_release_deploy.create_time IS '创建时间';
+COMMENT ON COLUMN dev_release_deploy.update_user IS '更新人用户id';
+COMMENT ON COLUMN dev_release_deploy.update_time IS '更新时间';
+COMMENT ON COLUMN dev_release_deploy.is_deleted IS '是否删除 0=否 1=是';
+
+CREATE INDEX idx_dev_release_deploy_release_id ON dev_release_deploy (release_id);
+
+-- ----------------------------
+-- Records of dev_release_deploy
 -- ----------------------------
 
 -- ----------------------------
@@ -1307,7 +1340,7 @@ COMMENT ON COLUMN dev_run.commit_sha IS '提交SHA';
 COMMENT ON COLUMN dev_run.base_sha IS '对比基线 commit SHA，用于预检代码 diff';
 COMMENT ON COLUMN dev_run.commit_message IS '提交信息';
 COMMENT ON COLUMN dev_run.branch IS '分支或 Tag 名';
-COMMENT ON COLUMN dev_run.env_id IS '发布环境id，可空';
+COMMENT ON COLUMN dev_run.env_id IS '应用环境id（dev_app_env.id），手动触发时选择，可空';
 COMMENT ON COLUMN dev_run.status IS '运行状态 0=排队 1=运行中 2=成功 3=失败 4=已取消 5=等待审批';
 COMMENT ON COLUMN dev_run.definition IS '运行时流水线 DSL 快照';
 COMMENT ON COLUMN dev_run.variables IS '运行级变量 JSON，优先级高于环境级与流水线级';
@@ -1402,6 +1435,8 @@ CREATE TABLE dev_run_task (
     stage_id        bigint       NOT NULL,
     task_key        varchar(64)  NOT NULL,
     plugin          varchar(64)  NOT NULL,
+    deploy_id       bigint,
+    deploy_name     varchar(64),
     params          jsonb,
     status          smallint     NOT NULL DEFAULT 0,
     exit_code       integer,
@@ -1422,6 +1457,8 @@ COMMENT ON COLUMN dev_run_task.run_id IS '运行id';
 COMMENT ON COLUMN dev_run_task.stage_id IS '阶段id';
 COMMENT ON COLUMN dev_run_task.task_key IS '任务标识，对应 DSL 中 task.key';
 COMMENT ON COLUMN dev_run_task.plugin IS '插件编码';
+COMMENT ON COLUMN dev_run_task.deploy_id IS '部署配置id（dev_app_deploy.id），部署任务按部署展开';
+COMMENT ON COLUMN dev_run_task.deploy_name IS '部署名称快照，展示用';
 COMMENT ON COLUMN dev_run_task.params IS '任务参数 JSON';
 COMMENT ON COLUMN dev_run_task.status IS '任务状态 0=未开始 1=运行中 2=成功 3=失败 4=已跳过 5=已取消';
 COMMENT ON COLUMN dev_run_task.exit_code IS '退出码';
@@ -1906,19 +1943,19 @@ INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, i
 VALUES (970000000000001040, 970000000000000007, 'prod-policy', 2, NULL, NULL, NULL, 'thops:env:prod-policy', 1, 0, 1, 1, 4)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
-VALUES (970000000000001041, 970000000000000007, 'pageList', 2, NULL, NULL, NULL, 'thops:deployTarget:pageList', 1, 0, 1, 1, 5)
+VALUES (970000000000001041, 970000000000000007, 'pageList', 2, NULL, NULL, NULL, 'thops:appDeploy:pageList', 1, 0, 1, 1, 5)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
-VALUES (970000000000001042, 970000000000000007, 'save', 2, NULL, NULL, NULL, 'thops:deployTarget:save', 1, 0, 1, 1, 6)
+VALUES (970000000000001042, 970000000000000007, 'save', 2, NULL, NULL, NULL, 'thops:appDeploy:save', 1, 0, 1, 1, 6)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
-VALUES (970000000000001043, 970000000000000007, 'detail', 2, NULL, NULL, NULL, 'thops:deployTarget:detail', 1, 0, 1, 1, 7)
+VALUES (970000000000001043, 970000000000000007, 'detail', 2, NULL, NULL, NULL, 'thops:appDeploy:detail', 1, 0, 1, 1, 7)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
-VALUES (970000000000001044, 970000000000000007, 'deleted', 2, NULL, NULL, NULL, 'thops:deployTarget:deleted', 1, 0, 1, 1, 8)
+VALUES (970000000000001044, 970000000000000007, 'deleted', 2, NULL, NULL, NULL, 'thops:appDeploy:deleted', 1, 0, 1, 1, 8)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
-VALUES (970000000000001045, 970000000000000007, 'test', 2, NULL, NULL, NULL, 'thops:deployTarget:test', 1, 0, 1, 1, 9)
+VALUES (970000000000001045, 970000000000000007, 'test', 2, NULL, NULL, NULL, 'thops:appDeploy:test', 1, 0, 1, 1, 9)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
 VALUES (970000000000001046, 970000000000000007, 'pageList', 2, NULL, NULL, NULL, 'thops:envVar:pageList', 1, 0, 1, 1, 10)
@@ -1928,15 +1965,6 @@ VALUES (970000000000001047, 970000000000000007, 'save', 2, NULL, NULL, NULL, 'th
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
 VALUES (970000000000001048, 970000000000000007, 'deleted', 2, NULL, NULL, NULL, 'thops:envVar:deleted', 1, 0, 1, 1, 12)
-ON CONFLICT (id) DO NOTHING;
-INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
-VALUES (970000000000001049, 970000000000000007, 'pageList', 2, NULL, NULL, NULL, 'thops:appEnv:pageList', 1, 0, 1, 1, 13)
-ON CONFLICT (id) DO NOTHING;
-INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
-VALUES (970000000000001050, 970000000000000007, 'save', 2, NULL, NULL, NULL, 'thops:appEnv:save', 1, 0, 1, 1, 14)
-ON CONFLICT (id) DO NOTHING;
-INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
-VALUES (970000000000001051, 970000000000000007, 'deleted', 2, NULL, NULL, NULL, 'thops:appEnv:deleted', 1, 0, 1, 1, 15)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO sys_menu (id, parent_id, name, type, icon, path, component, perms, is_show, is_frame, is_cache, status, sort)
 VALUES (970000000000001052, 970000000000000008, 'audit', 2, NULL, NULL, NULL, 'thops:insight:audit', 1, 0, 1, 1, 1)
@@ -2242,9 +2270,6 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 9700000
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001046) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001047) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001048) ON CONFLICT (role_id, menu_id) DO NOTHING;
-INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001049) ON CONFLICT (role_id, menu_id) DO NOTHING;
-INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001050) ON CONFLICT (role_id, menu_id) DO NOTHING;
-INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001051) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001052) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001053) ON CONFLICT (role_id, menu_id) DO NOTHING;
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (970000000000009000, 970000000000001054) ON CONFLICT (role_id, menu_id) DO NOTHING;

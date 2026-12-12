@@ -85,7 +85,7 @@ export const ENV_TYPE: Record<number, string> = {
   3: "生产",
 };
 
-export const TARGET_TYPE: Record<number, string> = {
+export const DEPLOY_TYPE: Record<number, string> = {
   1: "SSH",
   2: "DOCKER",
   3: "K8S",

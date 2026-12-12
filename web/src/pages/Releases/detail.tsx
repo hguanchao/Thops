@@ -27,9 +27,9 @@ import {
 } from "@/api/devops";
 import { notifyError } from "@/api/request";
 import StatusTag from "@/components/StatusTag";
-import { APPROVAL_STATUS, APPROVAL_TYPE, GATE_METRIC, RELEASE_STATUS, RELEASE_STRATEGY, STAGE_STATUS } from "@/constants/devops";
+import { APPROVAL_STATUS, APPROVAL_TYPE, DEPLOY_TYPE, GATE_METRIC, RELEASE_STATUS, RELEASE_STRATEGY, STAGE_STATUS } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
-import type { ApprovalVO, GateResultVO, ReleaseDetailVO } from "@/types/devops";
+import type { ApprovalVO, GateResultVO, ReleaseDeployVO, ReleaseDetailVO } from "@/types/devops";
 
 export default function ReleaseDetailPage() {
   const { id = "" } = useParams();
@@ -181,13 +181,7 @@ export default function ReleaseDetailPage() {
               {detail.strategy === 3 && "（保留 blue 实例可回滚）"}
               {detail.strategy === 4 && "（灰度批次由部署参数 canaryBatch 控制）"}
             </Descriptions.Item>
-            <Descriptions.Item label="脚本来源">
-              {detail.deployScriptMode === 1
-                ? `远程路径 ${detail.deployScriptPath ?? "-"}`
-                : detail.deployScriptMode === 2
-                ? "手动脚本"
-                : "流水线任务脚本"}
-            </Descriptions.Item>
+            <Descriptions.Item label="部署方式">{DEPLOY_TYPE[detail.deployType ?? 0] ?? "-"}</Descriptions.Item>
             <Descriptions.Item label="发起人">{detail.operator ?? "-"}</Descriptions.Item>
             <Descriptions.Item label="耗时">{detail.duration ? `${detail.duration}s` : "-"}</Descriptions.Item>
             <Descriptions.Item label="回滚来源">
@@ -275,6 +269,32 @@ export default function ReleaseDetailPage() {
           />
         </Card>
       </div>
+
+      <Card size="small" title="部署明细" style={{ marginTop: 16 }}>
+        <Table<ReleaseDeployVO>
+          size="small"
+          rowKey="id"
+          pagination={false}
+          dataSource={detail?.deploys ?? []}
+          locale={{ emptyText: <Empty description="暂无部署明细" /> }}
+          expandable={{
+            expandedRowRender: (row) =>
+              row.logSegment ? <pre className="log-view" style={{ maxHeight: 200 }}>{row.logSegment}</pre> : "无日志",
+          }}
+          columns={[
+            { title: "部署", dataIndex: "deployName", width: 160 },
+            {
+              title: "主机",
+              width: 200,
+              render: (_, row) => (row.host ? `${row.host}${row.port ? `:${row.port}` : ""}` : "-"),
+            },
+            { title: "状态", width: 90, render: (_, row) => <StatusTag map={STAGE_STATUS} value={row.status} /> },
+            { title: "退出码", dataIndex: "exitCode", width: 80 },
+            { title: "耗时", width: 80, render: (_, row) => (row.duration ? `${row.duration}s` : "-") },
+            { title: "错误信息", dataIndex: "errorMsg", ellipsis: true },
+          ]}
+        />
+      </Card>
 
       <Card size="small" title="发布门禁" style={{ marginTop: 16 }}>
         <Table<GateResultVO>

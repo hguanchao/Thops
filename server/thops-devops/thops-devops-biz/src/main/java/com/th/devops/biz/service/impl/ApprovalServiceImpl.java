@@ -17,7 +17,7 @@ import com.th.devops.api.dto.env.ApproverConfig;
 import com.th.devops.api.dto.query.ApprovalQuery;
 import com.th.devops.api.entity.AppMember;
 import com.th.devops.api.entity.Approval;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
@@ -64,11 +64,11 @@ public class ApprovalServiceImpl implements IApprovalService {
     private final INotifyService notifyService;
     private final AuditService auditService;
     private final DevopsProperties properties;
-    private final com.th.devops.biz.mapper.EnvMapper envMapper;
+    private final com.th.devops.biz.mapper.AppEnvMapper appEnvMapper;
     private final com.th.system.api.feign.ISystemFeign systemFeign;
 
     @Override
-    public void createForRelease(Release release, Env env) {
+    public void createForRelease(Release release, AppEnv env) {
         List<ApproverConfig> configs = resolveConfigs(env == null ? null : env.getApproverConfig(),
                 release.getAppId());
         int total = Math.max(configs.size(), 1);
@@ -79,7 +79,7 @@ public class ApprovalServiceImpl implements IApprovalService {
     @Override
     public void createForRun(Run run, RunStage stage, Long envId) {
         // 运行内审批沿用环境审批人配置；准入阶段优先取生产发布阶段的环境
-        Env env = envId == null ? null : envMapper.selectById(envId);
+        AppEnv env = envId == null ? null : appEnvMapper.selectById(envId);
         List<ApproverConfig> configs = resolveConfigs(env == null ? null : env.getApproverConfig(), run.getAppId());
         int total = Math.max(configs.size(), 1);
         createLevel(null, run.getId(), stage.getStageKey(), envId,
@@ -87,7 +87,7 @@ public class ApprovalServiceImpl implements IApprovalService {
     }
 
     @Override
-    public Long createExempt(Release release, Env env, Integer metric, String reason) {
+    public Long createExempt(Release release, AppEnv env, Integer metric, String reason) {
         if (StrUtil.isBlank(reason)) {
             throw new ServiceException("豁免原因不能为空");
         }
@@ -322,9 +322,11 @@ public class ApprovalServiceImpl implements IApprovalService {
     }
 
     private void dispatchResult(Approval approval, String statusText) {
+        AppEnv env = approval.getEnvId() == null ? null : appEnvMapper.selectById(approval.getEnvId());
         Map<String, Object> context = new java.util.HashMap<>();
         context.put("statusText", statusText);
-        context.put("envId", approval.getEnvId());
+        context.put("envType", env == null ? null : env.getType());
+        context.put("envName", env == null ? null : env.getName());
         context.put("url", properties.getGatewayBaseUrl()
                 + (approval.getReleaseId() != null
                 ? "/releases/" + approval.getReleaseId() : "/runs/" + approval.getRunId()));

@@ -25,6 +25,7 @@ public interface INotifyService {
      * 投递审批待处理卡片，走 outbox 以获得重试与通知记录
      *
      * @param approval        审批单
+     * @param envType         环境类型
      * @param wecomContent    企微 markdown
      * @param dingText        钉钉卡片正文
      * @param wecomApproveUrl 企微同意链接
@@ -32,7 +33,7 @@ public interface INotifyService {
      * @param dingApproveUrl  钉钉同意链接
      * @param dingRejectUrl   钉钉拒绝链接
      */
-    void dispatchApproval(Approval approval, String wecomContent, String dingText,
+    void dispatchApproval(Approval approval, Integer envType, String wecomContent, String dingText,
                           String wecomApproveUrl, String wecomRejectUrl,
                           String dingApproveUrl, String dingRejectUrl);
 

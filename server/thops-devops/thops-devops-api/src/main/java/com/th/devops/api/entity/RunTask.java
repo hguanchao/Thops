@@ -29,6 +29,16 @@ public class RunTask extends BaseEntity {
     private String plugin;
 
     /**
+     * 部署配置id，部署任务按部署展开
+     */
+    private Long deployId;
+
+    /**
+     * 部署名称快照
+     */
+    private String deployName;
+
+    /**
      * 任务参数 JSON
      */
     private String params;

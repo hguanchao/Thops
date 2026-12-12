@@ -10,12 +10,12 @@ class NotifyChannelMatcherTest {
 
     @Test
     void matchesGlobalChannelAnyEvent() {
-        assertTrue(NotifyChannelMatcher.matches(channel(null, ""), 3, 1L));
+        assertTrue(NotifyChannelMatcher.matches(channel(null, ""), 3, 1));
     }
 
     @Test
-    void rejectsDifferentEnvironment() {
-        assertFalse(NotifyChannelMatcher.matches(channel(2L, ""), 3, 1L));
+    void rejectsDifferentEnvironmentType() {
+        assertFalse(NotifyChannelMatcher.matches(channel(2, ""), 3, 1));
     }
 
     @Test
@@ -35,10 +35,10 @@ class NotifyChannelMatcherTest {
         assertFalse(NotifyChannelMatcher.matches(channel, 3, null));
     }
 
-    private NotifyChannel channel(Long envId, String events) {
+    private NotifyChannel channel(Integer envType, String events) {
         NotifyChannel channel = new NotifyChannel();
         channel.setEnabled(1);
-        channel.setEnvId(envId);
+        channel.setEnvType(envType);
         channel.setEvents(events);
         return channel;
     }

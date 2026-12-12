@@ -41,8 +41,8 @@ public class EnvController {
     @GetMapping("/list")
     @PreAuthorize("thops:env:pageList")
     @Operation(summary = "环境-全部列表")
-    public R<List<EnvVO>> list() {
-        return R.data(service.listAll());
+    public R<List<EnvVO>> list(@RequestParam(required = false) Long appId) {
+        return R.data(service.listAll(appId));
     }
 
     @PostMapping("/save")

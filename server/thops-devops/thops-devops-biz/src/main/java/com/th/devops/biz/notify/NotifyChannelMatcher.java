@@ -16,14 +16,14 @@ public final class NotifyChannelMatcher {
      *
      * @param channel   渠道
      * @param eventCode 事件编码
-     * @param envId     事件环境id
+     * @param envType   事件环境类型
      * @return 是否匹配
      */
-    public static boolean matches(NotifyChannel channel, Integer eventCode, Long envId) {
+    public static boolean matches(NotifyChannel channel, Integer eventCode, Integer envType) {
         if (channel == null || (channel.getEnabled() != null && channel.getEnabled() != 1)) {
             return false;
         }
-        if (channel.getEnvId() != null && !channel.getEnvId().equals(envId)) {
+        if (channel.getEnvType() != null && !channel.getEnvType().equals(envType)) {
             return false;
         }
         if (StrUtil.isBlank(channel.getEvents())) {

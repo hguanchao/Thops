@@ -15,7 +15,7 @@ import com.th.devops.api.entity.Approval;
 import com.th.devops.api.entity.AiAnalysis;
 import com.th.devops.api.entity.Artifact;
 import com.th.devops.api.entity.AuditLog;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.StatDaily;
@@ -41,7 +41,7 @@ import com.th.devops.biz.mapper.ApprovalMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
 import com.th.devops.biz.mapper.AiAnalysisMapper;
 import com.th.devops.biz.mapper.AuditLogMapper;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
 import com.th.devops.biz.mapper.RunMapper;
 import com.th.devops.biz.mapper.StatDailyMapper;
@@ -81,7 +81,7 @@ public class InsightServiceImpl implements IInsightService {
     private final ReleaseMapper releaseMapper;
     private final ArtifactMapper artifactMapper;
     private final ApprovalMapper approvalMapper;
-    private final EnvMapper envMapper;
+    private final AppEnvMapper appEnvMapper;
     private final AiAnalysisMapper aiAnalysisMapper;
     private final AppMapper appMapper;
 
@@ -153,7 +153,7 @@ public class InsightServiceImpl implements IInsightService {
         }
         TraceVO vo = new TraceVO();
         ReleaseVO releaseVO = BeanUtil.copy(release, ReleaseVO.class);
-        Env env = envMapper.selectById(release.getEnvId());
+        AppEnv env = appEnvMapper.selectById(release.getEnvId());
         if (env != null) {
             releaseVO.setEnvCode(env.getCode());
             releaseVO.setEnvName(env.getName());

@@ -12,6 +12,9 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 public class EnvQuery extends Query {
 
+    @Schema(description = "应用id")
+    private Long appId;
+
     @Schema(description = "编码")
     private String code;
 

@@ -66,9 +66,9 @@ public class NotifyChannel extends BaseEntity {
     private String memberRoles;
 
     /**
-     * 环境id，空表示全局
+     * 环境类型，空表示不限
      */
-    private Long envId;
+    private Integer envType;
 
     /**
      * 订阅事件编码，逗号分隔，空表示全部

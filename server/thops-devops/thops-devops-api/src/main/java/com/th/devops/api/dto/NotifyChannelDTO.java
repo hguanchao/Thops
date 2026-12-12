@@ -50,8 +50,8 @@ public class NotifyChannelDTO {
     @Schema(description = "应用成员角色编码，逗号分隔 OWNER/DEV/RELEASE")
     private List<String> memberRoles;
 
-    @Schema(description = "环境id，空表示全局")
-    private Long envId;
+    @Schema(description = "环境类型 1=DEV 2=STAGING 3=PROD，空表示不限")
+    private Integer envType;
 
     @Schema(description = "订阅事件编码")
     private List<Integer> events;

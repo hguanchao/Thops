@@ -20,14 +20,15 @@ export default function ReleasesPage() {
   const [size, setSize] = useState(10);
   const [loading, setLoading] = useState(false);
   const [apps, setApps] = useState<AppVO[]>([]);
-  const [envs, setEnvs] = useState<EnvVO[]>([]);
+  const [filterEnvs, setFilterEnvs] = useState<EnvVO[]>([]);
+  const [formEnvs, setFormEnvs] = useState<EnvVO[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactVO[]>([]);
   const [appId, setAppId] = useState<string>();
   const [envId, setEnvId] = useState<string>();
   const [status, setStatus] = useState<number>();
   const [open, setOpen] = useState(false);
   const selectedEnvId = Form.useWatch("envId", form);
-  const selectedEnv = envs.find((item) => item.id === selectedEnvId);
+  const selectedEnv = formEnvs.find((item) => item.id === selectedEnvId);
   const availableArtifacts = selectedEnv?.type === 3 ? artifacts.filter((item) => item.promoted === 1) : artifacts;
 
   const load = async (page = current, pageSize = size) => {
@@ -50,13 +51,22 @@ export default function ReleasesPage() {
 
   useEffect(() => {
     void pageApps({ current: 1, size: 200 }).then((data) => setApps(data.records)).catch(() => setApps([]));
-    void listEnvs().then(setEnvs).catch(() => setEnvs([]));
   }, []);
+
+  useEffect(() => {
+    if (!appId) {
+      setFilterEnvs([]);
+      setEnvId(undefined);
+      return;
+    }
+    void listEnvs(appId).then(setFilterEnvs).catch(() => setFilterEnvs([]));
+  }, [appId]);
 
   const openSubmit = () => {
     form.resetFields();
     form.setFieldsValue({ strategy: 1 });
     setArtifacts([]);
+    setFormEnvs([]);
     setOpen(true);
   };
 
@@ -111,10 +121,11 @@ export default function ReleasesPage() {
         <Select
           style={{ width: 180 }}
           allowClear
-          placeholder="环境"
+          placeholder={appId ? "环境" : "先选应用"}
+          disabled={!appId}
           value={envId}
           onChange={setEnvId}
-          options={envs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
+          options={filterEnvs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
         />
         <Select
           style={{ width: 160 }}
@@ -167,8 +178,9 @@ export default function ReleasesPage() {
               optionFilterProp="label"
               options={apps.map((item) => ({ value: item.id, label: `${item.name}（${item.code}）` }))}
               onChange={(value) => {
-                form.setFieldsValue({ artifactId: undefined });
+                form.setFieldsValue({ artifactId: undefined, envId: undefined });
                 void loadArtifacts(value);
+                void listEnvs(value).then(setFormEnvs).catch(() => setFormEnvs([]));
               }}
             />
           </Form.Item>
@@ -184,9 +196,11 @@ export default function ReleasesPage() {
           </Form.Item>
           <Form.Item name="envId" label="环境" rules={[{ required: true, message: "请选择环境" }]}>
             <Select
-              options={envs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
+              placeholder="先选择应用"
+              disabled={formEnvs.length === 0}
+              options={formEnvs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
               onChange={(value) => {
-                const env = envs.find((item) => item.id === value);
+                const env = formEnvs.find((item) => item.id === value);
                 const artifactId = form.getFieldValue("artifactId");
                 if (env?.type === 3 && artifacts.find((item) => item.id === artifactId)?.promoted !== 1) {
                   form.setFieldsValue({ artifactId: undefined });

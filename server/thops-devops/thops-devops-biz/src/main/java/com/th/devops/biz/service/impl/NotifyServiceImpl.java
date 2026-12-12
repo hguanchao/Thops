@@ -45,14 +45,14 @@ public class NotifyServiceImpl implements INotifyService {
         message.setEventId(UUID.randomUUID().toString());
         message.setTitle(NotifyTemplate.title(event));
         message.setContent(NotifyTemplate.render(event, context));
-        Object envId = context.get("envId");
-        if (envId instanceof Number number) {
-            message.setEnvId(number.longValue());
-        } else if (envId != null) {
+        Object envType = context.get("envType");
+        if (envType instanceof Number number) {
+            message.setEnvType(number.intValue());
+        } else if (envType != null) {
             try {
-                message.setEnvId(Long.valueOf(String.valueOf(envId)));
+                message.setEnvType(Integer.valueOf(String.valueOf(envType)));
             } catch (NumberFormatException ignored) {
-                // 非数字环境标识按全局事件处理
+                // 非数字环境类型按不限处理
             }
         }
         Outbox outbox = new Outbox();
@@ -63,7 +63,7 @@ public class NotifyServiceImpl implements INotifyService {
     }
 
     @Override
-    public void dispatchApproval(Approval approval, String wecomContent, String dingText,
+    public void dispatchApproval(Approval approval, Integer envType, String wecomContent, String dingText,
                                  String wecomApproveUrl, String wecomRejectUrl,
                                  String dingApproveUrl, String dingRejectUrl) {
         NotifyMessage message = new NotifyMessage();
@@ -71,7 +71,7 @@ public class NotifyServiceImpl implements INotifyService {
         message.setTitle("Thops 审批待处理");
         message.setContent(wecomContent);
         message.setDingText(dingText);
-        message.setEnvId(approval.getEnvId());
+        message.setEnvType(envType);
         message.setWecomApproveUrl(wecomApproveUrl);
         message.setWecomRejectUrl(wecomRejectUrl);
         message.setDingApproveUrl(dingApproveUrl);

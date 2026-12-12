@@ -44,7 +44,7 @@ class ApprovalServiceImplTest {
     @Mock
     private DevopsProperties properties;
     @Mock
-    private com.th.devops.biz.mapper.EnvMapper envMapper;
+    private com.th.devops.biz.mapper.AppEnvMapper appEnvMapper;
     @InjectMocks
     private ApprovalServiceImpl service;
 

@@ -94,6 +94,7 @@ export default function PipelineDesignPage() {
       setTriggersText(JSON.stringify(detail.triggers ?? [], null, 2));
       setNodes(toNodes(detail.definition ?? { version: 1, variables: [], stages: [] }, STAGE_TYPE));
       setEdges(toEdges(detail.definition ?? { version: 1, variables: [], stages: [] }));
+      void listEnvs(detail.appId).then(setEnvs).catch(() => setEnvs([]));
     } catch (error) {
       notifyError(error);
     }
@@ -102,7 +103,6 @@ export default function PipelineDesignPage() {
   useEffect(() => {
     void load();
     void pipelinePlugins(id).then(setPlugins).catch(() => setPlugins([]));
-    void listEnvs().then(setEnvs).catch(() => setEnvs([]));
   }, [load]);
 
   const selectedNode = nodes.find((node) => node.id === selectedId);

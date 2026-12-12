@@ -46,11 +46,8 @@ public class NotifyChannelVO {
     @Schema(description = "应用成员角色编码")
     private List<String> memberRoles;
 
-    @Schema(description = "环境id")
-    private Long envId;
-
-    @Schema(description = "环境名称")
-    private String envName;
+    @Schema(description = "环境类型 1=DEV 2=STAGING 3=PROD，空表示不限")
+    private Integer envType;
 
     @Schema(description = "订阅事件")
     private List<Integer> events;

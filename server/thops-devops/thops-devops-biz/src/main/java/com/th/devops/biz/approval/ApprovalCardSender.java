@@ -4,13 +4,13 @@ import com.th.common.core.utils.CryptoUtil;
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.Approval;
 import com.th.devops.api.entity.Artifact;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.entity.Run;
 import com.th.devops.biz.config.DevopsProperties;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
 import com.th.devops.biz.mapper.RunMapper;
 import com.th.devops.biz.service.INotifyService;
@@ -32,7 +32,7 @@ public class ApprovalCardSender {
     private final ReleaseMapper releaseMapper;
     private final RunMapper runMapper;
     private final AppMapper appMapper;
-    private final EnvMapper envMapper;
+    private final AppEnvMapper appEnvMapper;
     private final ArtifactMapper artifactMapper;
 
     /**
@@ -44,6 +44,7 @@ public class ApprovalCardSender {
     public void send(Approval approval) {
         String appName = "-";
         String envName = "-";
+        Integer envType = null;
         String artifactTag = "-";
         String initiator = "-";
         if (approval.getReleaseId() != null) {
@@ -51,8 +52,9 @@ public class ApprovalCardSender {
             if (release != null) {
                 App app = appMapper.selectById(release.getAppId());
                 appName = app == null ? "-" : app.getName();
-                Env env = envMapper.selectById(release.getEnvId());
+                AppEnv env = appEnvMapper.selectById(release.getEnvId());
                 envName = env == null ? "-" : env.getName();
+                envType = env == null ? null : env.getType();
                 Artifact artifact = artifactMapper.selectById(release.getArtifactId());
                 artifactTag = artifact == null ? "-" : artifact.getTag();
                 initiator = release.getOperator() == null ? "-" : String.valueOf(release.getOperator());
@@ -64,8 +66,9 @@ public class ApprovalCardSender {
                 appName = app == null ? "-" : app.getName();
                 initiator = run.getTriggerAccount() == null ? "-" : run.getTriggerAccount();
                 if (approval.getEnvId() != null) {
-                    Env env = envMapper.selectById(approval.getEnvId());
+                    AppEnv env = appEnvMapper.selectById(approval.getEnvId());
                     envName = env == null ? "-" : env.getName();
+                    envType = env == null ? null : env.getType();
                 }
             }
         }
@@ -88,7 +91,7 @@ public class ApprovalCardSender {
                 + "> 环境：" + envName + "\n"
                 + "> 发起人：" + initiator + "\n"
                 + "> 超时：" + expire;
-        notifyService.dispatchApproval(approval, wecomContent, dingText,
+        notifyService.dispatchApproval(approval, envType, wecomContent, dingText,
                 wecomApproveUrl, wecomRejectUrl, dingApproveUrl, dingRejectUrl);
     }
 

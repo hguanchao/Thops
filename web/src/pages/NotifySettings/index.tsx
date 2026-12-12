@@ -3,7 +3,6 @@ import { App, Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tabs
 import { Pencil, Plus, RotateCw, Trash2 } from "lucide-react";
 import {
   deleteNotifyChannels,
-  listEnvs,
   pageApps,
   listNotifyChannels,
   pageNotifyRecords,
@@ -14,13 +13,12 @@ import { notifyError } from "@/api/request";
 import StatusTag from "@/components/StatusTag";
 import { ENV_TYPE, NOTIFY_EVENT, NOTIFY_STATUS, NOTIFY_TYPE } from "@/constants/devops";
 import { usePermission } from "@/hooks/usePermission";
-import type { AppVO, EnvVO, NotifyChannelVO, NotifyRecordVO } from "@/types/devops";
+import type { AppVO, NotifyChannelVO, NotifyRecordVO } from "@/types/devops";
 
 export default function NotifySettingsPage() {
   const { message } = App.useApp();
   const { can } = usePermission();
   const [channels, setChannels] = useState<NotifyChannelVO[]>([]);
-  const [envs, setEnvs] = useState<EnvVO[]>([]);
   const [apps, setApps] = useState<AppVO[]>([]);
   const [form] = Form.useForm();
   const sendMode = Form.useWatch("sendMode", form) ?? 1;
@@ -60,7 +58,6 @@ export default function NotifySettingsPage() {
 
   useEffect(() => {
     void loadChannels();
-    void listEnvs().then(setEnvs).catch(() => setEnvs([]));
     void pageApps({ current: 1, size: 200 }).then((data) => setApps(data.records)).catch(() => setApps([]));
   }, []);
 
@@ -105,7 +102,7 @@ export default function NotifySettingsPage() {
         targetMode: values.sendMode === 2 ? values.targetMode : undefined,
         appId: values.sendMode === 2 && values.targetMode === 2 ? values.appId : undefined,
         memberRoles: values.sendMode === 2 && values.targetMode === 2 ? values.memberRoles : undefined,
-        envId: values.envId,
+        envType: values.envType,
         events: values.events,
         enabled: values.enabled ? 1 : 0,
         remark: values.remark,
@@ -161,7 +158,7 @@ export default function NotifySettingsPage() {
                       ellipsis: true,
                       render: (_, row) => (row.sendMode === 2 ? row.targetUser ?? "-" : row.webhookMask ?? "-"),
                     },
-                    { title: "环境", width: 110, render: (_, row) => row.envName ?? "全局" },
+                    { title: "环境类型", width: 110, render: (_, row) => (row.envType ? ENV_TYPE[row.envType] ?? "-" : "不限") },
                     { title: "凭据", width: 90, render: (_, row) => (row.secretConfigured || row.configConfigured ? "已配置" : "-") },
                     {
                       title: "订阅事件",
@@ -362,10 +359,10 @@ export default function NotifySettingsPage() {
               )}
             </>
           )}
-          <Form.Item name="envId" label="环境（留空表示全局）">
+          <Form.Item name="envType" label="环境类型（留空表示不限）">
             <Select
               allowClear
-              options={envs.map((item) => ({ value: item.id, label: `${item.name}（${ENV_TYPE[item.type]}）` }))}
+              options={Object.entries(ENV_TYPE).map(([value, label]) => ({ value: Number(value), label }))}
             />
           </Form.Item>
           <Form.Item name="events" label="订阅事件（不选表示全部）">

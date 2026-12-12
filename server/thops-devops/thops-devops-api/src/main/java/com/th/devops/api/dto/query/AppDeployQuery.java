@@ -6,18 +6,15 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 部署目标查询
+ * 应用部署查询
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class DeployTargetQuery extends Query {
+public class AppDeployQuery extends Query {
 
-    @Schema(description = "环境id")
+    @Schema(description = "应用环境id")
     private Long envId;
 
-    @Schema(description = "类型")
-    private Integer type;
-
-    @Schema(description = "名称")
+    @Schema(description = "部署名称")
     private String name;
 }

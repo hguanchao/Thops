@@ -19,13 +19,18 @@ import com.th.common.security.utils.PermUtil;
 import com.th.devops.api.dto.EnvDTO;
 import com.th.devops.api.dto.env.ApproverConfig;
 import com.th.devops.api.dto.query.EnvQuery;
+import com.th.devops.api.entity.App;
+import com.th.devops.api.entity.AppDeploy;
 import com.th.devops.api.entity.AppEnv;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.EnvVariable;
+import com.th.devops.api.enums.DeployTypeEnum;
 import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.vo.EnvVO;
 import com.th.devops.biz.insight.AuditService;
+import com.th.devops.biz.mapper.AppDeployMapper;
 import com.th.devops.biz.mapper.AppEnvMapper;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.AppMapper;
+import com.th.devops.biz.mapper.EnvVariableMapper;
 import com.th.devops.biz.service.IEnvService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -37,27 +42,30 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * 环境服务实现
+ * 应用环境服务实现
  */
 @Service
 @RequiredArgsConstructor
-public class EnvServiceImpl extends ServiceImpl<EnvMapper, Env> implements IEnvService {
+public class EnvServiceImpl extends ServiceImpl<AppEnvMapper, AppEnv> implements IEnvService {
 
     private static final Pattern WINDOW_PATTERN =
             Pattern.compile("^([01]\\d|2[0-3]):[0-5]\\d-([01]\\d|2[0-3]):[0-5]\\d$");
 
-    private final AppEnvMapper appEnvMapper;
+    private final AppMapper appMapper;
+    private final AppDeployMapper appDeployMapper;
+    private final EnvVariableMapper envVariableMapper;
     private final AuditService auditService;
 
     @Override
     public IPage<EnvVO> pageList(EnvQuery body) {
-        LambdaQueryWrapper<Env> wrapper = Wrappers.<Env>lambdaQuery()
-                .like(StrUtil.isNotBlank(body.getCode()), Env::getCode, body.getCode())
-                .like(StrUtil.isNotBlank(body.getName()), Env::getName, body.getName())
-                .eq(ObjUtil.isNotEmpty(body.getType()), Env::getType, body.getType())
-                .eq(ObjUtil.isNotEmpty(body.getStatus()), Env::getStatus, body.getStatus())
-                .orderByAsc(Env::getSort).orderByAsc(Env::getCreateTime);
-        IPage<Env> page = page(Page.create(body), wrapper);
+        LambdaQueryWrapper<AppEnv> wrapper = Wrappers.<AppEnv>lambdaQuery()
+                .eq(ObjUtil.isNotEmpty(body.getAppId()), AppEnv::getAppId, body.getAppId())
+                .like(StrUtil.isNotBlank(body.getCode()), AppEnv::getCode, body.getCode())
+                .like(StrUtil.isNotBlank(body.getName()), AppEnv::getName, body.getName())
+                .eq(ObjUtil.isNotEmpty(body.getType()), AppEnv::getType, body.getType())
+                .eq(ObjUtil.isNotEmpty(body.getStatus()), AppEnv::getStatus, body.getStatus())
+                .orderByAsc(AppEnv::getSort).orderByAsc(AppEnv::getCreateTime);
+        IPage<AppEnv> page = page(Page.create(body), wrapper);
         IPage<EnvVO> result = new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(
                 page.getCurrent(), page.getSize(), page.getTotal());
         result.setRecords(page.getRecords().stream().map(this::toVO).toList());
@@ -65,30 +73,49 @@ public class EnvServiceImpl extends ServiceImpl<EnvMapper, Env> implements IEnvS
     }
 
     @Override
-    public List<EnvVO> listAll() {
-        return list(Wrappers.<Env>lambdaQuery().eq(Env::getStatus, 1)
-                .orderByAsc(Env::getSort).orderByAsc(Env::getCreateTime))
+    public List<EnvVO> listAll(Long appId) {
+        return list(Wrappers.<AppEnv>lambdaQuery()
+                .eq(ObjUtil.isNotEmpty(appId), AppEnv::getAppId, appId)
+                .eq(AppEnv::getStatus, 1)
+                .orderByAsc(AppEnv::getSort).orderByAsc(AppEnv::getCreateTime))
                 .stream().map(this::toVO).toList();
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean save(EnvDTO body) {
+        App app = appMapper.selectById(body.getAppId());
+        if (app == null) {
+            throw new ServiceException("应用不存在");
+        }
         EnvTypeEnum type = EnvTypeEnum.of(body.getType());
         if (type == null) {
             throw new ServiceException("环境类型不合法");
         }
+        DeployTypeEnum deployType = DeployTypeEnum.of(body.getDeployType());
+        if (deployType == null) {
+            throw new ServiceException("部署方式不合法");
+        }
         if (StrUtil.isNotBlank(body.getReleaseWindow()) && !WINDOW_PATTERN.matcher(body.getReleaseWindow()).matches()) {
             throw new ServiceException("发布窗口格式应为 HH:mm-HH:mm");
         }
-        long count = count(Wrappers.<Env>lambdaQuery().eq(Env::getCode, body.getCode())
-                .ne(ObjUtil.isNotEmpty(body.getId()), Env::getId, body.getId()));
+        AppEnv existing = ObjUtil.isEmpty(body.getId()) ? null : getById(body.getId());
+        if (ObjUtil.isNotEmpty(body.getId()) && existing == null) {
+            throw new ServiceException("环境不存在");
+        }
+        if (existing != null && !existing.getAppId().equals(app.getId())) {
+            throw new ServiceException("环境不能变更所属应用");
+        }
+        long count = count(Wrappers.<AppEnv>lambdaQuery().eq(AppEnv::getAppId, app.getId())
+                .eq(AppEnv::getCode, body.getCode())
+                .ne(ObjUtil.isNotEmpty(body.getId()), AppEnv::getId, body.getId()));
         if (count > 0) {
             throw new ServiceException("环境编码[" + body.getCode() + "]已存在");
         }
-        Env existing = ObjUtil.isEmpty(body.getId()) ? null : getById(body.getId());
-        if (ObjUtil.isNotEmpty(body.getId()) && existing == null) {
-            throw new ServiceException("环境不存在");
+        if (existing != null && !existing.getDeployType().equals(deployType.getCode())
+                && appDeployMapper.selectCount(Wrappers.<AppDeploy>lambdaQuery()
+                .eq(AppDeploy::getEnvId, existing.getId())) > 0) {
+            throw new ServiceException("环境已配置部署，不能变更部署方式");
         }
         // 存量生产环境降级为开发/预发会绕过生产强制审批，必须限平台管理员
         if (existing != null && EnvTypeEnum.PROD.getCode().equals(existing.getType())
@@ -109,9 +136,11 @@ public class EnvServiceImpl extends ServiceImpl<EnvMapper, Env> implements IEnvS
             requireApproval = existing != null && existing.getRequireApproval() != null
                     ? existing.getRequireApproval() : 0;
         }
-        Env env = BeanUtil.copy(body, Env.class);
+        AppEnv env = BeanUtil.copy(body, AppEnv.class);
+        env.setAppId(app.getId());
         env.setRequireApproval(requireApproval);
         env.setType(type.getCode());
+        env.setDeployType(deployType.getCode());
         env.setStatus(body.getStatus() == null ? 1 : body.getStatus());
         env.setSort(body.getSort() == null ? 1 : body.getSort());
         env.setApproverConfig(body.getApprovers() == null || body.getApprovers().isEmpty()
@@ -127,7 +156,7 @@ public class EnvServiceImpl extends ServiceImpl<EnvMapper, Env> implements IEnvS
 
     @Override
     public EnvVO detail(Long id) {
-        Env env = getById(id);
+        AppEnv env = getById(id);
         if (env == null) {
             throw new ServiceException("环境不存在");
         }
@@ -140,14 +169,20 @@ public class EnvServiceImpl extends ServiceImpl<EnvMapper, Env> implements IEnvS
         if (CollUtil.isEmpty(ids)) {
             throw new ServiceException("请选择要删除的环境");
         }
-        long count = appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery().in(AppEnv::getEnvId, ids));
-        if (count > 0) {
-            throw new ServiceException("环境已被应用绑定，请先解绑");
+        long deployCount = appDeployMapper.selectCount(Wrappers.<AppDeploy>lambdaQuery()
+                .in(AppDeploy::getEnvId, ids));
+        if (deployCount > 0) {
+            throw new ServiceException("环境已配置部署，请先删除部署配置");
         }
-        List<Env> envs = listByIds(ids);
+        long variableCount = envVariableMapper.selectCount(Wrappers.<EnvVariable>lambdaQuery()
+                .in(EnvVariable::getEnvId, ids));
+        if (variableCount > 0) {
+            throw new ServiceException("环境已配置环境变量，请先删除环境变量");
+        }
+        List<AppEnv> envs = listByIds(ids);
         boolean removed = removeByIds(ids);
         if (removed) {
-            for (Env env : envs) {
+            for (AppEnv env : envs) {
                 auditService.record("deleted", "env", env.getId(), env, null);
             }
         }
@@ -160,7 +195,7 @@ public class EnvServiceImpl extends ServiceImpl<EnvMapper, Env> implements IEnvS
                 || PermUtil.matches(user.getPermissions(), "thops:env:prod-policy"));
     }
 
-    private EnvVO toVO(Env env) {
+    private EnvVO toVO(AppEnv env) {
         EnvVO vo = BeanUtil.copy(env, EnvVO.class);
         if (StrUtil.isNotBlank(env.getApproverConfig())) {
             try {

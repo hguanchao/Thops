@@ -18,7 +18,6 @@ import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.AppMember;
 import com.th.devops.api.entity.Artifact;
-import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Project;
 import com.th.devops.api.entity.Release;
@@ -38,7 +37,6 @@ import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.AppMemberMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
-import com.th.devops.biz.mapper.EnvMapper;
 import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.ProjectMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
@@ -70,7 +68,6 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements IAppS
     private final RunMapper runMapper;
     private final ArtifactMapper artifactMapper;
     private final ReleaseMapper releaseMapper;
-    private final EnvMapper envMapper;
     private final AppEnvMapper appEnvMapper;
     private final IRunService runService;
 
@@ -237,20 +234,16 @@ public class AppServiceImpl extends ServiceImpl<AppMapper, App> implements IAppS
         if (release != null) {
             overview.setLastRelease(BeanUtil.copy(release, ReleaseVO.class));
         }
-        List<AppEnv> appEnvs = appEnvMapper.selectList(Wrappers.<AppEnv>lambdaQuery().eq(AppEnv::getAppId, id));
+        List<AppEnv> appEnvs = appEnvMapper.selectList(Wrappers.<AppEnv>lambdaQuery()
+                .eq(AppEnv::getAppId, id).orderByAsc(AppEnv::getSort));
         if (CollUtil.isNotEmpty(appEnvs)) {
-            Map<Long, Env> envMap = envMapper.selectBatchIds(appEnvs.stream().map(AppEnv::getEnvId).toList())
-                    .stream().collect(Collectors.toMap(Env::getId, Function.identity()));
             overview.setEnvStatuses(appEnvs.stream().map(appEnv -> {
                 AppEnvStatusVO status = new AppEnvStatusVO();
-                status.setEnvId(appEnv.getEnvId());
-                Env env = envMap.get(appEnv.getEnvId());
-                if (env != null) {
-                    status.setEnvCode(env.getCode());
-                    status.setEnvName(env.getName());
-                }
+                status.setEnvId(appEnv.getId());
+                status.setEnvCode(appEnv.getCode());
+                status.setEnvName(appEnv.getName());
                 Release latest = releaseMapper.selectOne(Wrappers.<Release>lambdaQuery()
-                        .eq(Release::getAppId, id).eq(Release::getEnvId, appEnv.getEnvId())
+                        .eq(Release::getAppId, id).eq(Release::getEnvId, appEnv.getId())
                         .orderByDesc(Release::getCreateTime).last("limit 1"));
                 if (latest != null) {
                     status.setReleaseId(latest.getId());

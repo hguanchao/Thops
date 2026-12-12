@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.th.devops.api.dto.ApprovalHandleDTO;
 import com.th.devops.api.dto.query.ApprovalQuery;
 import com.th.devops.api.entity.Approval;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
@@ -24,7 +24,7 @@ public interface IApprovalService {
      * @param release 发布单
      * @param env     环境
      */
-    void createForRelease(Release release, Env env);
+    void createForRelease(Release release, AppEnv env);
 
     /**
      * 创建运行审批
@@ -43,7 +43,7 @@ public interface IApprovalService {
      * @param reason  原因
      * @return 审批id
      */
-    Long createExempt(Release release, Env env, Integer metric, String reason);
+    Long createExempt(Release release, AppEnv env, Integer metric, String reason);
 
     /**
      * 分页

@@ -233,7 +233,7 @@ export default function RunDetailPage() {
                     <div style={{ marginTop: 4, display: "flex", gap: 8, flexWrap: "wrap" }}>
                       {stage.tasks?.map((task) => (
                         <Tag key={task.id} color={task.status === 3 ? "red" : task.status === 2 ? "green" : "default"}>
-                          {task.taskKey} · {task.plugin}
+                          {task.deployName ? `${task.deployName} · ${task.plugin}` : `${task.taskKey} · ${task.plugin}`}
                           {task.exitCode !== undefined && task.exitCode !== null ? ` · exit ${task.exitCode}` : ""}
                         </Tag>
                       ))}

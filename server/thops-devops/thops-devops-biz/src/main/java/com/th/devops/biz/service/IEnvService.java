@@ -4,15 +4,15 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.th.common.jdbc.base.IService;
 import com.th.devops.api.dto.EnvDTO;
 import com.th.devops.api.dto.query.EnvQuery;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.vo.EnvVO;
 
 import java.util.List;
 
 /**
- * 环境服务
+ * 应用环境服务
  */
-public interface IEnvService extends IService<Env> {
+public interface IEnvService extends IService<AppEnv> {
 
     /**
      * 分页
@@ -25,9 +25,10 @@ public interface IEnvService extends IService<Env> {
     /**
      * 全部环境
      *
+     * @param appId 应用id，空表示全部
      * @return 环境
      */
-    List<EnvVO> listAll();
+    List<EnvVO> listAll(Long appId);
 
     /**
      * 保存

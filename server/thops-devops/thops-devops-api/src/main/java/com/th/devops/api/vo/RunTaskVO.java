@@ -21,6 +21,12 @@ public class RunTaskVO {
     @Schema(description = "插件编码")
     private String plugin;
 
+    @Schema(description = "部署配置id")
+    private Long deployId;
+
+    @Schema(description = "部署名称")
+    private String deployName;
+
     @Schema(description = "状态")
     private Integer status;
 

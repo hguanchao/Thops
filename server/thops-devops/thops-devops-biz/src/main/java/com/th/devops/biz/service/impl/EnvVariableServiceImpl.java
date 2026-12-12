@@ -17,7 +17,7 @@ import com.th.devops.api.entity.EnvVariable;
 import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.vo.EnvVariableVO;
 import com.th.devops.biz.insight.AuditService;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.EnvVariableMapper;
 import com.th.devops.biz.service.IEnvVariableService;
 import com.th.devops.biz.util.MaskUtil;
@@ -39,7 +39,7 @@ public class EnvVariableServiceImpl extends ServiceImpl<EnvVariableMapper, EnvVa
     private static final Pattern KEY_PATTERN = Pattern.compile("^[A-Za-z_][A-Za-z0-9_]*$");
 
     private final CipherTemplate cipherTemplate;
-    private final EnvMapper envMapper;
+    private final AppEnvMapper appEnvMapper;
     private final AuditService auditService;
 
     @Override
@@ -62,7 +62,7 @@ public class EnvVariableServiceImpl extends ServiceImpl<EnvVariableMapper, EnvVa
         if (!KEY_PATTERN.matcher(body.getKey()).matches()) {
             throw new ServiceException("变量名须以字母或下划线开头，仅含字母、数字与下划线");
         }
-        if (envMapper.selectById(body.getEnvId()) == null) {
+        if (appEnvMapper.selectById(body.getEnvId()) == null) {
             throw new ServiceException("环境不存在");
         }
         String groupCode = StrUtil.isBlank(body.getGroupCode()) ? "default" : body.getGroupCode();

@@ -2,7 +2,7 @@ package com.th.devops.biz.service.impl;
 
 import com.th.devops.api.dto.pipeline.PipelineDefinition;
 import com.th.devops.api.dto.pipeline.StageDef;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.StageTypeEnum;
 import com.th.devops.api.enums.TriggerTypeEnum;
@@ -46,8 +46,8 @@ class RunServiceImplTest {
         assertSame(original, result);
     }
 
-    private Env env(Integer type) {
-        Env env = new Env();
+    private AppEnv env(Integer type) {
+        AppEnv env = new AppEnv();
         env.setId(99L);
         env.setType(type);
         return env;

@@ -14,13 +14,13 @@ import com.th.devops.api.dto.ApprovalHandleDTO;
 import com.th.devops.api.dto.ReleaseSubmitDTO;
 import com.th.devops.api.dto.query.ReleaseQuery;
 import com.th.devops.api.entity.App;
+import com.th.devops.api.entity.AppDeploy;
 import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Approval;
 import com.th.devops.api.entity.Artifact;
-import com.th.devops.api.entity.DeployTarget;
-import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.GateResult;
 import com.th.devops.api.entity.Release;
+import com.th.devops.api.entity.ReleaseDeploy;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.ReleaseStage;
 import com.th.devops.api.enums.ApprovalStatusEnum;
@@ -37,6 +37,7 @@ import com.th.devops.api.vo.ApprovalVO;
 import com.th.devops.api.vo.ArtifactVO;
 import com.th.devops.api.vo.GateResultVO;
 import com.th.devops.api.vo.ReleaseDetailVO;
+import com.th.devops.api.vo.ReleaseDeployVO;
 import com.th.devops.api.vo.ReleaseStageVO;
 import com.th.devops.api.vo.ReleaseVO;
 import com.th.devops.biz.approval.ApprovalResolvedEvent;
@@ -45,12 +46,12 @@ import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.ApprovalMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
-import com.th.devops.biz.mapper.DeployTargetMapper;
-import com.th.devops.biz.mapper.EnvMapper;
 import com.th.devops.biz.mapper.GateResultMapper;
+import com.th.devops.biz.mapper.ReleaseDeployMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
 import com.th.devops.biz.mapper.ReleaseStageMapper;
 import com.th.devops.biz.release.ReleaseOrchestrator;
+import com.th.devops.biz.service.IAppDeployService;
 import com.th.devops.biz.service.IApprovalService;
 import com.th.devops.biz.service.IGateService;
 import com.th.devops.biz.service.INotifyService;
@@ -87,14 +88,14 @@ public class ReleaseServiceImpl implements IReleaseService {
 
     private final ReleaseMapper releaseMapper;
     private final ReleaseStageMapper releaseStageMapper;
+    private final ReleaseDeployMapper releaseDeployMapper;
     private final AppMapper appMapper;
-    private final EnvMapper envMapper;
     private final AppEnvMapper appEnvMapper;
-    private final DeployTargetMapper deployTargetMapper;
     private final ArtifactMapper artifactMapper;
     private final ApprovalMapper approvalMapper;
     private final GateResultMapper gateResultMapper;
     private final IGateService gateService;
+    private final IAppDeployService appDeployService;
     private final IApprovalService approvalService;
     private final IPipelineService pipelineService;
     private final ReleaseOrchestrator orchestrator;
@@ -108,9 +109,12 @@ public class ReleaseServiceImpl implements IReleaseService {
         if (app == null) {
             throw new ServiceException("应用不存在");
         }
-        Env env = envMapper.selectById(body.getEnvId());
+        AppEnv env = appEnvMapper.selectById(body.getEnvId());
         if (env == null) {
             throw new ServiceException("环境不存在");
+        }
+        if (!app.getId().equals(env.getAppId())) {
+            throw new ServiceException("环境不属于该应用");
         }
         Artifact artifact = artifactMapper.selectById(body.getArtifactId());
         if (artifact == null || !app.getId().equals(artifact.getAppId())) {
@@ -120,12 +124,10 @@ public class ReleaseServiceImpl implements IReleaseService {
                 && !FlagEnum.YES.getCode().equals(artifact.getPromoted())) {
             throw new ServiceException(DevopsError.ARTIFACT_NOT_PROMOTED, "生产发布只能选择已晋级制品");
         }
-        AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
-                .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, env.getId()));
-        if (appEnv == null) {
-            throw new ServiceException("应用未绑定该环境或未配置部署目标");
+        List<AppDeploy> deploys = appDeployService.listByAppEnv(app.getId(), env.getId());
+        if (deploys.isEmpty()) {
+            throw new ServiceException("环境未配置部署");
         }
-        requireDeployTarget(appEnv);
         checkWindow(env);
         Release release = new Release();
         release.setAppId(app.getId());
@@ -140,14 +142,12 @@ public class ReleaseServiceImpl implements IReleaseService {
         release.setStrategy(strategy);
         release.setChangeDesc(body.getChangeDesc());
         release.setOperator(AuthUtil.getUserId());
-        release.setDeployParams(appEnv.getDeployParams());
-        release.setDeployScriptMode(appEnv.getScriptMode());
-        release.setDeployScriptPath(appEnv.getScriptPath());
-        release.setDeployScriptCipher(appEnv.getScriptCipher());
-        release.setDeployScriptShell(appEnv.getScriptShell());
-        release.setContinueOnError(appEnv.getContinueOnError());
+        release.setDeployType(env.getDeployType());
+        release.setSmokeUrl(env.getSmokeUrl());
+        release.setSmokeExpectStatus(env.getSmokeExpectStatus());
         releaseMapper.insert(release);
-        createStages(release, env);
+        createDeploys(release, deploys);
+        createStages(release);
         // 生产发布必须有 staging 通过的门禁结果
         boolean gateFailed = false;
         String gateError = null;
@@ -215,19 +215,20 @@ public class ReleaseServiceImpl implements IReleaseService {
                 throw new ServiceException("staging 环境尚无通过的门禁记录");
             }
         }
-        Env env = envMapper.selectById(envId);
+        AppEnv env = appEnvMapper.selectById(envId);
         if (env == null) {
             throw new ServiceException("发布环境不存在");
+        }
+        if (!app.getId().equals(env.getAppId())) {
+            throw new ServiceException("环境不属于该应用");
         }
         if (!EnvTypeEnum.PROD.getCode().equals(env.getType())) {
             throw new ServiceException("生产发布阶段只能绑定生产环境");
         }
-        AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
-                .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, envId));
-        if (appEnv == null) {
-            throw new ServiceException("应用未绑定该环境或未配置部署目标");
+        List<AppDeploy> deploys = appDeployService.listByAppEnv(app.getId(), env.getId());
+        if (deploys.isEmpty()) {
+            throw new ServiceException("环境未配置部署");
         }
-        requireDeployTarget(appEnv);
         checkWindow(env);
         Release release = new Release();
         release.setAppId(app.getId());
@@ -238,14 +239,12 @@ public class ReleaseServiceImpl implements IReleaseService {
         release.setStrategy(1);
         release.setChangeDesc(StrUtil.isBlank(changeDesc) ? "流水线生产发布" : changeDesc);
         release.setOperator(run.getTriggerUser());
-        release.setDeployParams(appEnv.getDeployParams());
-        release.setDeployScriptMode(appEnv.getScriptMode());
-        release.setDeployScriptPath(appEnv.getScriptPath());
-        release.setDeployScriptCipher(appEnv.getScriptCipher());
-        release.setDeployScriptShell(appEnv.getScriptShell());
-        release.setContinueOnError(appEnv.getContinueOnError());
+        release.setDeployType(env.getDeployType());
+        release.setSmokeUrl(env.getSmokeUrl());
+        release.setSmokeExpectStatus(env.getSmokeExpectStatus());
         releaseMapper.insert(release);
-        createStages(release, env);
+        createDeploys(release, deploys);
+        createStages(release);
         if (gateService.evaluateRelease(release, env).stream()
                 .anyMatch(item -> FlagEnum.NO.getCode().equals(item.getPassed()))) {
             throw new ServiceException("发布门禁指标未达标");
@@ -302,7 +301,13 @@ public class ReleaseServiceImpl implements IReleaseService {
         if (previous == null) {
             throw new ServiceException("未找到该环境上一成功版本，无法回滚");
         }
-        Env env = envMapper.selectById(current.getEnvId());
+        List<ReleaseDeploy> previousDeploys = releaseDeployMapper.selectList(
+                Wrappers.<ReleaseDeploy>lambdaQuery()
+                        .eq(ReleaseDeploy::getReleaseId, previous.getId())
+                        .orderByAsc(ReleaseDeploy::getId));
+        if (previousDeploys.isEmpty()) {
+            throw new ServiceException("上一版本没有部署记录，无法回滚");
+        }
         Release release = new Release();
         release.setAppId(current.getAppId());
         release.setEnvId(current.getEnvId());
@@ -312,15 +317,13 @@ public class ReleaseServiceImpl implements IReleaseService {
         release.setStrategy(previous.getStrategy());
         release.setChangeDesc(StrUtil.isBlank(comment) ? "回滚到 " + previous.getId() : comment);
         release.setOperator(AuthUtil.getUserId());
-        release.setDeployParams(previous.getDeployParams());
-        release.setDeployScriptMode(previous.getDeployScriptMode());
-        release.setDeployScriptPath(previous.getDeployScriptPath());
-        release.setDeployScriptCipher(previous.getDeployScriptCipher());
-        release.setDeployScriptShell(previous.getDeployScriptShell());
-        release.setContinueOnError(previous.getContinueOnError());
+        release.setDeployType(previous.getDeployType());
+        release.setSmokeUrl(previous.getSmokeUrl());
+        release.setSmokeExpectStatus(previous.getSmokeExpectStatus());
         release.setRollbackFrom(current.getId());
         releaseMapper.insert(release);
-        createStages(release, env);
+        copyDeploys(release, previousDeploys);
+        createStages(release);
         updateStageStatus(release.getId(), "approval", StageStatusEnum.SKIPPED, null);
         current.setStatus(ReleaseStatusEnum.ROLLED_BACK.getCode());
         releaseMapper.updateById(current);
@@ -345,6 +348,11 @@ public class ReleaseServiceImpl implements IReleaseService {
                 .in(ReleaseStage::getStatus, StageStatusEnum.PENDING.getCode(), StageStatusEnum.RUNNING.getCode())
                 .set(ReleaseStage::getStatus, StageStatusEnum.CANCELED.getCode())
                 .set(ReleaseStage::getFinishedAt, new Date()));
+        releaseDeployMapper.update(null, Wrappers.<ReleaseDeploy>lambdaUpdate()
+                .eq(ReleaseDeploy::getReleaseId, releaseId)
+                .in(ReleaseDeploy::getStatus, StageStatusEnum.PENDING.getCode(), StageStatusEnum.RUNNING.getCode())
+                .set(ReleaseDeploy::getStatus, StageStatusEnum.CANCELED.getCode())
+                .set(ReleaseDeploy::getFinishedAt, new Date()));
         return true;
     }
 
@@ -371,9 +379,9 @@ public class ReleaseServiceImpl implements IReleaseService {
         Map<Long, App> apps = appMapper.selectBatchIds(page.getRecords().stream()
                         .map(Release::getAppId).distinct().toList())
                 .stream().collect(Collectors.toMap(App::getId, Function.identity()));
-        Map<Long, Env> envs = envMapper.selectBatchIds(page.getRecords().stream()
+        Map<Long, AppEnv> envs = appEnvMapper.selectBatchIds(page.getRecords().stream()
                         .map(Release::getEnvId).distinct().toList())
-                .stream().collect(Collectors.toMap(Env::getId, Function.identity()));
+                .stream().collect(Collectors.toMap(AppEnv::getId, Function.identity()));
         Map<Long, Artifact> artifacts = artifactMapper.selectBatchIds(page.getRecords().stream()
                         .map(Release::getArtifactId).distinct().toList())
                 .stream().collect(Collectors.toMap(Artifact::getId, Function.identity()));
@@ -393,7 +401,7 @@ public class ReleaseServiceImpl implements IReleaseService {
             vo.setAppCode(app.getCode());
             vo.setAppName(app.getName());
         }
-        Env env = envMapper.selectById(release.getEnvId());
+        AppEnv env = appEnvMapper.selectById(release.getEnvId());
         if (env != null) {
             vo.setEnvCode(env.getCode());
             vo.setEnvName(env.getName());
@@ -403,6 +411,9 @@ public class ReleaseServiceImpl implements IReleaseService {
             vo.setArtifactTag(artifact.getTag());
             vo.setArtifact(BeanUtil.copy(artifact, ArtifactVO.class));
         }
+        vo.setDeploys(releaseDeployMapper.selectList(Wrappers.<ReleaseDeploy>lambdaQuery()
+                        .eq(ReleaseDeploy::getReleaseId, id).orderByAsc(ReleaseDeploy::getId))
+                .stream().map(item -> BeanUtil.copy(item, ReleaseDeployVO.class)).toList());
         List<ReleaseStage> stages = releaseStageMapper.selectList(Wrappers.<ReleaseStage>lambdaQuery()
                 .eq(ReleaseStage::getReleaseId, id).orderByAsc(ReleaseStage::getOrderNum));
         vo.setStages(stages.stream().map(item -> BeanUtil.copy(item, ReleaseStageVO.class)).toList());
@@ -449,7 +460,7 @@ public class ReleaseServiceImpl implements IReleaseService {
                     return;
                 }
                 release.setErrorMsg(null);
-                Env env = envMapper.selectById(release.getEnvId());
+                AppEnv env = appEnvMapper.selectById(release.getEnvId());
                 if (env != null && FlagEnum.YES.getCode().equals(env.getRequireApproval())) {
                     release.setStatus(ReleaseStatusEnum.PENDING_APPROVAL.getCode());
                     releaseMapper.updateById(release);
@@ -483,10 +494,52 @@ public class ReleaseServiceImpl implements IReleaseService {
         }
     }
 
-    private void createStages(Release release, Env env) {
+    private void createStages(Release release) {
         createStage(release.getId(), "approval", "审批", 1, StageStatusEnum.PENDING);
         createStage(release.getId(), "deploy", "部署", 2, StageStatusEnum.PENDING);
         createStage(release.getId(), "smoke", "冒烟", 3, StageStatusEnum.PENDING);
+    }
+
+    private void createDeploys(Release release, List<AppDeploy> deploys) {
+        for (AppDeploy deploy : deploys) {
+            ReleaseDeploy item = new ReleaseDeploy();
+            item.setReleaseId(release.getId());
+            item.setDeployId(deploy.getId());
+            item.setDeployName(deploy.getName());
+            item.setHost(deploy.getHost());
+            item.setPort(deploy.getPort());
+            item.setUsername(deploy.getUsername());
+            item.setCredentialCipher(deploy.getCredentialCipher());
+            item.setDeployParams(deploy.getDeployParams());
+            item.setScriptMode(deploy.getScriptMode());
+            item.setScriptPath(deploy.getScriptPath());
+            item.setScriptCipher(deploy.getScriptCipher());
+            item.setScriptShell(deploy.getScriptShell());
+            item.setContinueOnError(deploy.getContinueOnError());
+            item.setStatus(StageStatusEnum.PENDING.getCode());
+            releaseDeployMapper.insert(item);
+        }
+    }
+
+    private void copyDeploys(Release release, List<ReleaseDeploy> sources) {
+        for (ReleaseDeploy source : sources) {
+            ReleaseDeploy item = new ReleaseDeploy();
+            item.setReleaseId(release.getId());
+            item.setDeployId(source.getDeployId());
+            item.setDeployName(source.getDeployName());
+            item.setHost(source.getHost());
+            item.setPort(source.getPort());
+            item.setUsername(source.getUsername());
+            item.setCredentialCipher(source.getCredentialCipher());
+            item.setDeployParams(source.getDeployParams());
+            item.setScriptMode(source.getScriptMode());
+            item.setScriptPath(source.getScriptPath());
+            item.setScriptCipher(source.getScriptCipher());
+            item.setScriptShell(source.getScriptShell());
+            item.setContinueOnError(source.getContinueOnError());
+            item.setStatus(StageStatusEnum.PENDING.getCode());
+            releaseDeployMapper.insert(item);
+        }
     }
 
     private void createStage(Long releaseId, String key, String name, int order, StageStatusEnum status) {
@@ -527,20 +580,7 @@ public class ReleaseServiceImpl implements IReleaseService {
         }
     }
 
-    private void requireDeployTarget(AppEnv appEnv) {
-        DeployTarget target = appEnv.getTargetId() == null ? null
-                : deployTargetMapper.selectById(appEnv.getTargetId());
-        if (target == null) {
-            target = deployTargetMapper.selectOne(Wrappers.<DeployTarget>lambdaQuery()
-                    .eq(DeployTarget::getEnvId, appEnv.getEnvId())
-                    .orderByAsc(DeployTarget::getCreateTime).last("limit 1"));
-        }
-        if (target == null) {
-            throw new ServiceException("环境未配置部署目标");
-        }
-    }
-
-    private void checkWindow(Env env) {
+    private void checkWindow(AppEnv env) {
         if (StrUtil.isBlank(env.getReleaseWindow())) {
             return;
         }
@@ -560,9 +600,10 @@ public class ReleaseServiceImpl implements IReleaseService {
 
     private void notifyRelease(Release release, NotifyEventEnum event, String statusText) {
         App app = appMapper.selectById(release.getAppId());
-        Env env = envMapper.selectById(release.getEnvId());
+        AppEnv env = appEnvMapper.selectById(release.getEnvId());
         Map<String, Object> context = new HashMap<>();
         context.put("appName", app == null ? "-" : app.getCode() + " / " + app.getName());
+        context.put("envType", env == null ? null : env.getType());
         context.put("envName", env == null ? "-" : env.getName());
         context.put("statusText", statusText);
         context.put("url", properties.getGatewayBaseUrl() + "/releases/" + release.getId());
@@ -572,7 +613,7 @@ public class ReleaseServiceImpl implements IReleaseService {
         notifyService.dispatch(event, context);
     }
 
-    private ReleaseVO toVO(Release release, Map<Long, App> apps, Map<Long, Env> envs,
+    private ReleaseVO toVO(Release release, Map<Long, App> apps, Map<Long, AppEnv> envs,
                            Map<Long, Artifact> artifacts) {
         ReleaseVO vo = BeanUtil.copy(release, ReleaseVO.class);
         App app = apps.get(release.getAppId());
@@ -580,7 +621,7 @@ public class ReleaseServiceImpl implements IReleaseService {
             vo.setAppCode(app.getCode());
             vo.setAppName(app.getName());
         }
-        Env env = envs.get(release.getEnvId());
+        AppEnv env = envs.get(release.getEnvId());
         if (env != null) {
             vo.setEnvCode(env.getCode());
             vo.setEnvName(env.getName());

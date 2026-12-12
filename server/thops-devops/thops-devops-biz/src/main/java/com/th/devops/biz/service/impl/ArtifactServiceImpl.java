@@ -11,7 +11,7 @@ import com.th.devops.api.dto.ArtifactCallbackDTO;
 import com.th.devops.api.dto.query.ArtifactQuery;
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.Artifact;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Project;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.entity.Run;
@@ -26,7 +26,7 @@ import com.th.devops.biz.constant.DevopsError;
 import com.th.devops.biz.insight.AuditService;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
-import com.th.devops.biz.mapper.EnvMapper;
+import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.ProjectMapper;
 import com.th.devops.biz.mapper.ReleaseMapper;
 import com.th.devops.biz.mapper.RunMapper;
@@ -54,7 +54,7 @@ public class ArtifactServiceImpl implements IArtifactService {
     private final AppMapper appMapper;
     private final ProjectMapper projectMapper;
     private final ReleaseMapper releaseMapper;
-    private final EnvMapper envMapper;
+    private final AppEnvMapper appEnvMapper;
     private final AuditService auditService;
     private final DevopsProperties properties;
 
@@ -106,7 +106,7 @@ public class ArtifactServiceImpl implements IArtifactService {
                 .eq(Release::getArtifactId, id).orderByDesc(Release::getCreateTime));
         vo.setReleases(releases.stream().map(item -> {
             ReleaseVO releaseVO = BeanUtil.copy(item, ReleaseVO.class);
-            Env env = envMapper.selectById(item.getEnvId());
+            AppEnv env = appEnvMapper.selectById(item.getEnvId());
             if (env != null) {
                 releaseVO.setEnvCode(env.getCode());
                 releaseVO.setEnvName(env.getName());
@@ -171,7 +171,7 @@ public class ArtifactServiceImpl implements IArtifactService {
                 .eq(Release::getArtifactId, id)
                 .eq(Release::getStatus, ReleaseStatusEnum.DEPLOYED.getCode()));
         boolean stagingSuccess = releases.stream().anyMatch(release -> {
-            Env env = envMapper.selectById(release.getEnvId());
+            AppEnv env = appEnvMapper.selectById(release.getEnvId());
             return env != null && EnvTypeEnum.STAGING.getCode().equals(env.getType());
         });
         if (!stagingSuccess) {

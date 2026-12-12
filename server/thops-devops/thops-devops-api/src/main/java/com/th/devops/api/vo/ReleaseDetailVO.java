@@ -14,6 +14,9 @@ import java.util.List;
 @Schema(description = "发布详情")
 public class ReleaseDetailVO extends ReleaseVO {
 
+    @Schema(description = "部署明细")
+    private List<ReleaseDeployVO> deploys;
+
     @Schema(description = "阶段时间线")
     private List<ReleaseStageVO> stages;
 

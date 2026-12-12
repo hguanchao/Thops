@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.th.devops.api.dto.GateCallbackDTO;
 import com.th.devops.api.dto.GateExemptDTO;
 import com.th.devops.api.dto.query.GateQuery;
-import com.th.devops.api.entity.Env;
+import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.GateResult;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.vo.GateResultVO;
@@ -39,7 +39,7 @@ public interface IGateService {
      * @param env     环境
      * @return 结果
      */
-    List<GateResult> evaluateRelease(Release release, Env env);
+    List<GateResult> evaluateRelease(Release release, AppEnv env);
 
     /**
      * 记录冒烟结果

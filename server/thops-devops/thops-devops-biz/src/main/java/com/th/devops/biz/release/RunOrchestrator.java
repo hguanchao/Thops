@@ -10,16 +10,16 @@ import com.th.devops.api.dto.pipeline.PipelineDefinition;
 import com.th.devops.api.dto.pipeline.StageDef;
 import com.th.devops.api.dto.pipeline.TaskDef;
 import com.th.devops.api.entity.App;
+import com.th.devops.api.entity.AppDeploy;
 import com.th.devops.api.entity.AppEnv;
 import com.th.devops.api.entity.Artifact;
-import com.th.devops.api.entity.DeployTarget;
-import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
 import com.th.devops.api.entity.RunTask;
 import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.ExecutorTypeEnum;
+import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.enums.NotifyEventEnum;
 import com.th.devops.api.enums.RunStatusEnum;
 import com.th.devops.api.enums.ScriptModeEnum;
@@ -27,17 +27,17 @@ import com.th.devops.api.enums.StageStatusEnum;
 import com.th.devops.api.enums.StageTypeEnum;
 import com.th.devops.biz.config.DevopsProperties;
 import com.th.devops.biz.constant.DevopsConst;
+import com.th.devops.biz.executor.DeployPlugins;
 import com.th.devops.biz.executor.ExecutorRegistry;
 import com.th.devops.biz.executor.StepContext;
 import com.th.devops.biz.executor.StepExecutor;
 import com.th.devops.biz.executor.StepResult;
 import com.th.devops.biz.jenkins.JenkinsClient;
 import com.th.devops.biz.jenkins.JenkinsJobSyncer;
+import com.th.devops.biz.mapper.AppDeployMapper;
 import com.th.devops.biz.mapper.AppEnvMapper;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
-import com.th.devops.biz.mapper.DeployTargetMapper;
-import com.th.devops.biz.mapper.EnvMapper;
 import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.RunMapper;
 import com.th.devops.biz.mapper.RunStageMapper;
@@ -45,12 +45,13 @@ import com.th.devops.biz.mapper.RunTaskMapper;
 import com.th.devops.biz.pipeline.QuotaManager;
 import com.th.devops.biz.pipeline.RunFinishedEvent;
 import com.th.devops.biz.pipeline.VariableResolver;
+import com.th.devops.biz.service.IAppDeployService;
 import com.th.devops.biz.service.IApprovalService;
-import com.th.devops.biz.service.IDeployTargetService;
 import com.th.devops.biz.service.IEnvVariableService;
 import com.th.devops.biz.service.IReleaseService;
 import com.th.devops.biz.service.INotifyService;
 import com.th.devops.biz.util.LogUtil;
+import com.th.devops.biz.util.MaskUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -82,13 +83,12 @@ public class RunOrchestrator {
     private final RunTaskMapper runTaskMapper;
     private final AppMapper appMapper;
     private final PipelineMapper pipelineMapper;
-    private final EnvMapper envMapper;
     private final AppEnvMapper appEnvMapper;
+    private final AppDeployMapper appDeployMapper;
     private final ArtifactMapper artifactMapper;
-    private final DeployTargetMapper deployTargetMapper;
     private final IEnvVariableService envVariableService;
     private final CipherTemplate cipherTemplate;
-    private final IDeployTargetService deployTargetService;
+    private final IAppDeployService appDeployService;
     private final IApprovalService approvalService;
     private final IReleaseService releaseService;
     private final INotifyService notifyService;
@@ -322,7 +322,7 @@ public class RunOrchestrator {
                 .eq(Artifact::getRunId, run.getId()).last("limit 1"));
         Map<String, Object> targetConfig = Map.of();
         Map<String, Object> deployParams = Map.of();
-        AppEnv deployAppEnv = null;
+        AppEnv deployEnv = null;
         if (type == StageTypeEnum.DEPLOY_NON_PROD) {
             if (artifact == null) {
                 throw new IllegalStateException("未找到本次运行登记的制品，无法部署");
@@ -331,30 +331,16 @@ public class RunOrchestrator {
             if (envId == null) {
                 throw new IllegalStateException("部署阶段未绑定环境");
             }
-            Env env = envMapper.selectById(envId);
-            if (env == null) {
+            deployEnv = appEnvMapper.selectById(envId);
+            if (deployEnv == null) {
                 throw new IllegalStateException("部署环境不存在");
             }
-            if (EnvTypeEnum.PROD.getCode().equals(env.getType())) {
+            if (!run.getAppId().equals(deployEnv.getAppId())) {
+                throw new IllegalStateException("环境不属于该应用");
+            }
+            if (EnvTypeEnum.PROD.getCode().equals(deployEnv.getType())) {
                 throw new IllegalStateException("部署非生产阶段不能绑定生产环境");
             }
-            AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
-                    .eq(AppEnv::getAppId, run.getAppId()).eq(AppEnv::getEnvId, envId));
-            if (appEnv == null) {
-                throw new IllegalStateException("应用未绑定该环境");
-            }
-            deployAppEnv = appEnv;
-            DeployTarget target = appEnv.getTargetId() == null ? null
-                    : deployTargetMapper.selectById(appEnv.getTargetId());
-            if (target == null) {
-                target = deployTargetMapper.selectOne(Wrappers.<DeployTarget>lambdaQuery()
-                        .eq(DeployTarget::getEnvId, envId).orderByAsc(DeployTarget::getCreateTime).last("limit 1"));
-            }
-            if (target == null) {
-                throw new IllegalStateException("环境未配置部署目标");
-            }
-            targetConfig = deployTargetService.decryptConfig(target);
-            deployParams = parseMap(appEnv.getDeployParams());
         }
         Map<String, String> vars = variables(run);
         List<String> secrets = new ArrayList<>(secretValues(run));
@@ -382,14 +368,31 @@ public class RunOrchestrator {
             context.setEnvVars(envVars);
             context.setSensitiveValues(secrets);
             context.setStrategy(1);
-            applyScriptContext(context, deployAppEnv);
+            String plugin = task.getPlugin();
+            AppDeploy deploy = null;
+            if (deployEnv != null && task.getDeployId() != null) {
+                deploy = appDeployMapper.selectById(task.getDeployId());
+                if (deploy == null) {
+                    throw new IllegalStateException("部署配置不存在：" + StrUtil.toStr(task.getDeployName()));
+                }
+                context.setTargetConfig(appDeployService.targetConfig(deploy));
+                context.setDeployParams(parseMap(deploy.getDeployParams()));
+                context.getTargetConfig().forEach((key, value) -> {
+                    if (value != null && MaskUtil.isSensitiveKey(key)) {
+                        secrets.add(String.valueOf(value));
+                    }
+                });
+                applyScriptContext(context, deploy);
+                // 执行器由环境的部署方式决定，与流水线里填写的部署插件无关
+                plugin = DeployPlugins.pluginOf(deployEnv.getDeployType());
+            }
             if (artifact != null) {
                 context.setImage(artifact.getImage());
                 context.setTag(artifact.getTag());
             }
             StepResult result;
             try {
-                StepExecutor executor = executorRegistry.get(task.getPlugin());
+                StepExecutor executor = executorRegistry.get(plugin);
                 int timeout = taskTimeout(run, stage.getStageKey(), task.getTaskKey());
                 result = executeWithTimeout(executor, context, timeout);
             } catch (Exception e) {
@@ -406,6 +409,11 @@ public class RunOrchestrator {
             runTaskMapper.updateById(task);
             if (!result.isSuccess()) {
                 if (taskContinue(run, stage.getStageKey(), task.getTaskKey())) {
+                    continue;
+                }
+                if (deploy != null && FlagEnum.YES.getCode().equals(deploy.getContinueOnError())) {
+                    // 该部署配置允许失败后继续下一条部署
+                    stageFailed = true;
                     continue;
                 }
                 if (stageContinueOnFail) {
@@ -546,8 +554,8 @@ public class RunOrchestrator {
         context.put("appName", app == null ? "-" : app.getCode() + " / " + app.getName());
         context.put("pipelineName", pipeline == null ? "-" : pipeline.getName());
         if (run.getEnvId() != null) {
-            Env env = envMapper.selectById(run.getEnvId());
-            context.put("envId", run.getEnvId());
+            AppEnv env = appEnvMapper.selectById(run.getEnvId());
+            context.put("envType", env == null ? null : env.getType());
             context.put("envName", env == null ? "-" : env.getName());
         }
         RunStatusEnum status = RunStatusEnum.of(run.getStatus());
@@ -644,18 +652,15 @@ public class RunOrchestrator {
         return continueOnFail(stageDefs(parseDefinition(run.getDefinition())).get(stageKey));
     }
 
-    private void applyScriptContext(StepContext context, AppEnv appEnv) {
-        if (appEnv == null) {
-            return;
-        }
-        context.setScriptMode(appEnv.getScriptMode());
-        context.setScriptPath(appEnv.getScriptPath());
-        context.setScriptShell(appEnv.getScriptShell());
-        context.setContinueOnError(appEnv.getContinueOnError());
-        if (ScriptModeEnum.INLINE.getCode().equals(appEnv.getScriptMode())
-                && StrUtil.isNotBlank(appEnv.getScriptCipher())) {
+    private void applyScriptContext(StepContext context, AppDeploy deploy) {
+        context.setScriptMode(deploy.getScriptMode());
+        context.setScriptPath(deploy.getScriptPath());
+        context.setScriptShell(deploy.getScriptShell());
+        context.setContinueOnError(deploy.getContinueOnError());
+        if (ScriptModeEnum.INLINE.getCode().equals(deploy.getScriptMode())
+                && StrUtil.isNotBlank(deploy.getScriptCipher())) {
             try {
-                context.setScript(cipherTemplate.decrypt(appEnv.getScriptCipher()));
+                context.setScript(cipherTemplate.decrypt(deploy.getScriptCipher()));
             } catch (Exception e) {
                 throw new IllegalStateException("部署脚本解密失败");
             }

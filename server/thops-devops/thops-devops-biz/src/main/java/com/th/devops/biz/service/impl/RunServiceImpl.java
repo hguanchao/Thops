@@ -21,8 +21,8 @@ import com.th.devops.api.dto.query.RunQuery;
 import com.th.devops.api.entity.AiAnalysis;
 import com.th.devops.api.entity.App;
 import com.th.devops.api.entity.AppEnv;
+import com.th.devops.api.entity.AppDeploy;
 import com.th.devops.api.entity.Artifact;
-import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.EnvVariable;
 import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Project;
@@ -49,11 +49,12 @@ import com.th.devops.api.vo.RunVO;
 import com.th.devops.biz.approval.ApprovalResolvedEvent;
 import com.th.devops.biz.constant.DevopsConst;
 import com.th.devops.biz.git.WebhookEvent;
+import com.th.devops.biz.executor.DeployPlugins;
 import com.th.devops.biz.mapper.AiAnalysisMapper;
 import com.th.devops.biz.mapper.AppEnvMapper;
+import com.th.devops.biz.mapper.AppDeployMapper;
 import com.th.devops.biz.mapper.AppMapper;
 import com.th.devops.biz.mapper.ArtifactMapper;
-import com.th.devops.biz.mapper.EnvMapper;
 import com.th.devops.biz.mapper.EnvVariableMapper;
 import com.th.devops.biz.mapper.PipelineMapper;
 import com.th.devops.biz.mapper.ProjectMapper;
@@ -103,8 +104,8 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
     private final AppMapper appMapper;
     private final PipelineMapper pipelineMapper;
     private final ProjectMapper projectMapper;
-    private final EnvMapper envMapper;
     private final AppEnvMapper appEnvMapper;
+    private final AppDeployMapper appDeployMapper;
     private final ArtifactMapper artifactMapper;
     private final AiAnalysisMapper aiAnalysisMapper;
     private final EnvVariableMapper envVariableMapper;
@@ -166,9 +167,9 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
             PipelineDefinition definition = pipelineService.getDefinition(pipeline.getId(), null).definition();
             Long deployEnvId = firstPlatformEnvId(definition);
             for (Long stageEnvId : platformEnvIds(definition)) {
-                if (appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery()
-                        .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, stageEnvId)) == 0) {
-                    log.warn("Webhook run skipped, app env not bound, appId={}, envId={}", app.getId(), stageEnvId);
+                AppEnv env = appEnvMapper.selectById(stageEnvId);
+                if (env == null || !app.getId().equals(env.getAppId())) {
+                    log.warn("Webhook run skipped, env not owned by app, appId={}, envId={}", app.getId(), stageEnvId);
                     return null;
                 }
             }
@@ -213,16 +214,18 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         Long platformEnvId = firstPlatformEnvId(definition);
         Long effectiveEnvId = envId == null ? platformEnvId : envId;
         // 手动触发选择的环境覆盖 DSL 中非生产阶段的环境，避免选环境与执行环境不一致
-        Env selectedEnv = envId == null ? null : envMapper.selectById(envId);
+        AppEnv selectedEnv = envId == null ? null : appEnvMapper.selectById(envId);
+        if (envId != null && (selectedEnv == null || !app.getId().equals(selectedEnv.getAppId()))) {
+            throw new ServiceException("环境不属于该应用");
+        }
         definition = applyManualEnv(definition, envId, triggerType, selectedEnv);
         for (Long stageEnvId : platformEnvIds(definition)) {
-            Env env = envMapper.selectById(stageEnvId);
+            AppEnv env = appEnvMapper.selectById(stageEnvId);
             if (env == null) {
                 throw new ServiceException("流水线绑定的环境不存在");
             }
-            if (appEnvMapper.selectCount(Wrappers.<AppEnv>lambdaQuery()
-                    .eq(AppEnv::getAppId, app.getId()).eq(AppEnv::getEnvId, stageEnvId)) == 0) {
-                throw new ServiceException("应用未绑定环境[" + env.getName() + "]");
+            if (!app.getId().equals(env.getAppId())) {
+                throw new ServiceException("环境[" + env.getName() + "]不属于该应用");
             }
         }
         Run run = new Run();
@@ -288,21 +291,50 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
             stage.setExecutor(stageDef.getExecutor());
             stage.setStatus(StageStatusEnum.PENDING.getCode());
             stage.setOrderNum(index++);
+            List<AppDeploy> deploys = List.of();
+            if (StageTypeEnum.DEPLOY_NON_PROD.getCode().equals(stageDef.getType())) {
+                Long envId = stageDef.getEnvId() == null ? run.getEnvId() : stageDef.getEnvId();
+                if (envId != null) {
+                    deploys = appDeployMapper.selectList(Wrappers.<AppDeploy>lambdaQuery()
+                            .eq(AppDeploy::getEnvId, envId).orderByAsc(AppDeploy::getCreateTime));
+                }
+                if (deploys.isEmpty()) {
+                    if (TriggerTypeEnum.MANUAL.getCode().equals(run.getTriggerType())) {
+                        throw new ServiceException("环境尚未配置部署");
+                    }
+                    // webhook 触发时跳过未配置部署的部署阶段
+                    stage.setStatus(StageStatusEnum.SKIPPED.getCode());
+                }
+            }
             runStageMapper.insert(stage);
-            if (stageDef.getTasks() == null) {
+            if (StageStatusEnum.SKIPPED.getCode().equals(stage.getStatus()) || stageDef.getTasks() == null) {
                 continue;
             }
             for (var taskDef : stageDef.getTasks()) {
-                RunTask task = new RunTask();
-                task.setRunId(run.getId());
-                task.setStageId(stage.getId());
-                task.setTaskKey(taskDef.getKey());
-                task.setPlugin(taskDef.getPlugin());
-                task.setParams(JsonUtil.toJson(taskDef.getWith()));
-                task.setStatus(StageStatusEnum.PENDING.getCode());
-                runTaskMapper.insert(task);
+                if (deploys.isEmpty() || !DeployPlugins.isDeployPlugin(taskDef.getPlugin())) {
+                    insertTask(run, stage, taskDef.getKey(), taskDef.getPlugin(), taskDef.getWith(), null);
+                    continue;
+                }
+                // 部署任务按环境下的每条部署展开
+                for (AppDeploy deploy : deploys) {
+                    insertTask(run, stage, taskDef.getKey(), taskDef.getPlugin(), taskDef.getWith(), deploy);
+                }
             }
         }
+    }
+
+    private void insertTask(Run run, RunStage stage, String taskKey, String plugin,
+                            Map<String, Object> params, AppDeploy deploy) {
+        RunTask task = new RunTask();
+        task.setRunId(run.getId());
+        task.setStageId(stage.getId());
+        task.setTaskKey(taskKey);
+        task.setPlugin(plugin);
+        task.setDeployId(deploy == null ? null : deploy.getId());
+        task.setDeployName(deploy == null ? null : deploy.getName());
+        task.setParams(JsonUtil.toJson(params));
+        task.setStatus(StageStatusEnum.PENDING.getCode());
+        runTaskMapper.insert(task);
     }
 
     @Override
@@ -679,7 +711,8 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
      * 手动触发时用所选环境覆盖非生产部署/集成测试阶段的绑定环境，
      * 生产环境不覆盖以免把非生产阶段绑到生产。返回副本，不污染流水线定义缓存。
      */
-    static PipelineDefinition applyManualEnv(PipelineDefinition definition, Long envId, Integer triggerType, Env env) {
+    static PipelineDefinition applyManualEnv(PipelineDefinition definition, Long envId, Integer triggerType,
+                                             AppEnv env) {
         if (envId == null || !TriggerTypeEnum.MANUAL.getCode().equals(triggerType)
                 || definition == null || definition.getStages() == null || definition.getStages().isEmpty()
                 || env == null || EnvTypeEnum.PROD.getCode().equals(env.getType())) {
