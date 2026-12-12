@@ -14,6 +14,7 @@ import com.th.common.security.utils.CipherTemplate;
 import com.th.devops.api.dto.EnvVariableDTO;
 import com.th.devops.api.dto.query.EnvVariableQuery;
 import com.th.devops.api.entity.EnvVariable;
+import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.vo.EnvVariableVO;
 import com.th.devops.biz.insight.AuditService;
 import com.th.devops.biz.mapper.EnvMapper;
@@ -136,7 +137,7 @@ public class EnvVariableServiceImpl extends ServiceImpl<EnvVariableMapper, EnvVa
             return List.of();
         }
         return listForRun(envId).stream()
-                .filter(variable -> variable.getSecret() != null && variable.getSecret() == 1)
+                .filter(variable -> FlagEnum.YES.getCode().equals(variable.getSecret()))
                 .map(variable -> cipherTemplate.decrypt(variable.getValueCipher()))
                 .filter(StrUtil::isNotBlank)
                 .toList();
@@ -144,7 +145,7 @@ public class EnvVariableServiceImpl extends ServiceImpl<EnvVariableMapper, EnvVa
 
     private EnvVariableVO toVO(EnvVariable variable) {
         EnvVariableVO vo = BeanUtil.copy(variable, EnvVariableVO.class);
-        if (variable.getSecret() != null && variable.getSecret() == 1) {
+        if (FlagEnum.YES.getCode().equals(variable.getSecret())) {
             vo.setValue(MaskUtil.maskSecret());
         } else {
             vo.setValue(cipherTemplate.decrypt(variable.getValueCipher()));
@@ -156,7 +157,7 @@ public class EnvVariableServiceImpl extends ServiceImpl<EnvVariableMapper, EnvVa
         if (variable == null) {
             return null;
         }
-        String value = variable.getSecret() != null && variable.getSecret() == 1
+        String value = FlagEnum.YES.getCode().equals(variable.getSecret())
                 ? MaskUtil.maskSecret() : cipherTemplate.decrypt(variable.getValueCipher());
         return Map.of("key", variable.getKey(), "groupCode", variable.getGroupCode(),
                 "secret", variable.getSecret(), "value", value);

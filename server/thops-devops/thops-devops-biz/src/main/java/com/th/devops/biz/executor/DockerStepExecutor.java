@@ -1,6 +1,7 @@
 package com.th.devops.biz.executor;
 
 import com.th.common.core.utils.StrUtil;
+import com.th.devops.api.enums.ReleaseStrategyEnum;
 import com.th.devops.biz.util.ProcessUtil;
 import org.springframework.stereotype.Component;
 
@@ -72,18 +73,18 @@ public class DockerStepExecutor implements StepExecutor {
             }
         }
         Integer strategy = context.getStrategy();
-        if (Integer.valueOf(4).equals(strategy)) {
+        if (ReleaseStrategyEnum.CANARY.getCode().equals(strategy)) {
             // 灰度策略：保持容器名不变，注入灰度批次标识供部署脚本识别
             context.log("[Docker] 灰度策略：本批次发布 " + container);
             runCommand.add("-e");
             runCommand.add("THOPS_DEPLOY_BATCH=" + str(extra.get("canaryBatch")));
         }
         runCommand.add(image);
-        if (Integer.valueOf(3).equals(strategy)) {
+        if (ReleaseStrategyEnum.BLUE_GREEN.getCode().equals(strategy)) {
             // 蓝绿策略：新版本以 -green 后缀并行启动，旧容器保留作为 blue 回滚点
             return deployBlueGreen(context, env, log, container, runCommand);
         }
-        if (Integer.valueOf(2).equals(strategy)) {
+        if (ReleaseStrategyEnum.RESTART.getCode().equals(strategy)) {
             // 重启策略：直接删除旧容器后启动新容器
             context.log("[Docker] 重启策略：删除旧容器 " + container);
             run(context, List.of("docker", "rm", "-f", container), env, log);

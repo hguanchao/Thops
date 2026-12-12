@@ -34,6 +34,7 @@ import com.th.devops.api.enums.ApprovalStatusEnum;
 import com.th.devops.api.enums.ApprovalTypeEnum;
 import com.th.devops.api.enums.EnvTypeEnum;
 import com.th.devops.api.enums.ExecutorTypeEnum;
+import com.th.devops.api.enums.PrecheckStatusEnum;
 import com.th.devops.api.enums.RunStatusEnum;
 import com.th.devops.api.enums.StageStatusEnum;
 import com.th.devops.api.enums.StageTypeEnum;
@@ -134,7 +135,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
         if (pipeline == null || !app.getId().equals(pipeline.getAppId())) {
             throw new ServiceException("流水线不存在或不属于该应用");
         }
-        if (!Integer.valueOf(1).equals(pipeline.getStatus())) {
+        if (!AppStatusEnum.ENABLED.getCode().equals(pipeline.getStatus())) {
             throw new ServiceException("流水线已停用");
         }
         String branch = StrUtil.isBlank(body.getBranch()) ? app.getDefaultBranch() : body.getBranch();
@@ -521,7 +522,7 @@ public class RunServiceImpl extends ServiceImpl<RunMapper, Run> implements IRunS
                 && StageTypeEnum.PRECHECK.getCode().equals(stage.getStageType())) {
             try {
                 var review = precheckService.review(run, stage);
-                if (!Integer.valueOf(1).equals(review.getStatus())) {
+                if (!PrecheckStatusEnum.PASS.getCode().equals(review.getStatus())) {
                     stage.setStatus(StageStatusEnum.FAILED.getCode());
                     stage.setErrorMsg("预检审查未通过：" + review.getSummary());
                     runStageMapper.updateById(stage);

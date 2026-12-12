@@ -6,6 +6,8 @@ import com.jcraft.jsch.JSch;
 import com.jcraft.jsch.Session;
 import com.th.common.core.exception.ServiceException;
 import com.th.common.core.utils.StrUtil;
+import com.th.devops.api.enums.FlagEnum;
+import com.th.devops.api.enums.ReleaseStrategyEnum;
 import com.th.devops.api.enums.ScriptModeEnum;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -155,7 +157,7 @@ public class SshStepExecutor implements StepExecutor {
         if (context.getStrategy() != null) {
             builder.append("export THOPS_STRATEGY=").append(context.getStrategy()).append('\n');
         }
-        if (Integer.valueOf(4).equals(context.getStrategy())) {
+        if (ReleaseStrategyEnum.CANARY.getCode().equals(context.getStrategy())) {
             // 灰度批次由部署参数 canaryBatch 提供，供远程脚本分批放量
             Object batch = context.getDeployParams().get("canaryBatch");
             if (batch != null) {
@@ -176,7 +178,7 @@ public class SshStepExecutor implements StepExecutor {
     }
 
     private boolean continueOnError(StepContext context, Map<String, Object> host) {
-        if (Integer.valueOf(1).equals(context.getContinueOnError())) {
+        if (FlagEnum.YES.getCode().equals(context.getContinueOnError())) {
             return true;
         }
         Object value = host.get("continueOnError");

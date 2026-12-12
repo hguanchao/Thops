@@ -10,6 +10,9 @@ import com.th.common.jdbc.base.ServiceImpl;
 import com.th.common.security.utils.CipherTemplate;
 import com.th.devops.api.dto.NotifyChannelDTO;
 import com.th.devops.api.entity.NotifyChannel;
+import com.th.devops.api.enums.FlagEnum;
+import com.th.devops.api.enums.NotifySendModeEnum;
+import com.th.devops.api.enums.NotifyTargetModeEnum;
 import com.th.devops.api.enums.NotifyTypeEnum;
 import com.th.devops.api.vo.NotifyChannelVO;
 import com.th.devops.biz.mapper.EnvMapper;
@@ -48,18 +51,18 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         if (ObjUtil.isNotEmpty(body.getId()) && existing == null) {
             throw new ServiceException("通知渠道不存在");
         }
-        int sendMode = body.getSendMode() == null ? 1 : body.getSendMode();
-        if (sendMode != 1 && sendMode != 2) {
+        int sendMode = body.getSendMode() == null ? NotifySendModeEnum.ROBOT.getCode() : body.getSendMode();
+        if (NotifySendModeEnum.of(sendMode) == null) {
             throw new ServiceException("通知发送方式不合法");
         }
         if (body.getEnvId() != null && envMapper.selectById(body.getEnvId()) == null) {
             throw new ServiceException("通知渠道绑定的环境不存在");
         }
-        int targetMode = body.getTargetMode() == null ? 1 : body.getTargetMode();
-        if (targetMode != 1 && targetMode != 2) {
+        int targetMode = body.getTargetMode() == null ? NotifyTargetModeEnum.MANUAL.getCode() : body.getTargetMode();
+        if (NotifyTargetModeEnum.of(targetMode) == null) {
             throw new ServiceException("接收人来源不合法");
         }
-        if (targetMode == 2 && (body.getAppId() == null
+        if (NotifyTargetModeEnum.APP_MEMBER.getCode().equals(targetMode) && (body.getAppId() == null
                 || body.getMemberRoles() == null || body.getMemberRoles().isEmpty())) {
             throw new ServiceException("按应用成员选人时应用和角色不能为空");
         }
@@ -70,11 +73,11 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         channel.setSendMode(sendMode);
         channel.setTargetUser(body.getTargetUser());
         channel.setTargetMode(targetMode);
-        channel.setAppId(targetMode == 2 ? body.getAppId() : null);
-        channel.setMemberRoles(targetMode == 2
+        channel.setAppId(NotifyTargetModeEnum.APP_MEMBER.getCode().equals(targetMode) ? body.getAppId() : null);
+        channel.setMemberRoles(NotifyTargetModeEnum.APP_MEMBER.getCode().equals(targetMode)
                 ? String.join(",", body.getMemberRoles()) : null);
         channel.setEnvId(body.getEnvId());
-        if (sendMode == 1) {
+        if (NotifySendModeEnum.ROBOT.getCode().equals(sendMode)) {
             if (StrUtil.isBlank(body.getWebhook()) && existing == null) {
                 throw new ServiceException("webhook 不能为空");
             }
@@ -86,7 +89,7 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
                     : existing == null ? null : existing.getSecretCipher());
             channel.setConfigCipher(existing == null ? null : existing.getConfigCipher());
         } else {
-            if (targetMode == 1 && StrUtil.isBlank(body.getTargetUser())) {
+            if (NotifyTargetModeEnum.MANUAL.getCode().equals(targetMode) && StrUtil.isBlank(body.getTargetUser())) {
                 throw new ServiceException("应用消息接收人不能为空");
             }
             if ((body.getConfig() == null || body.getConfig().isEmpty()) && existing == null) {
@@ -100,7 +103,7 @@ public class NotifyChannelServiceImpl extends ServiceImpl<NotifyChannelMapper, N
         }
         channel.setEvents(body.getEvents() == null || body.getEvents().isEmpty()
                 ? "" : String.join(",", body.getEvents().stream().map(String::valueOf).toList()));
-        channel.setEnabled(body.getEnabled() == null ? 1 : body.getEnabled());
+        channel.setEnabled(body.getEnabled() == null ? FlagEnum.YES.getCode() : body.getEnabled());
         channel.setRemark(body.getRemark());
         return existing == null ? save(channel) : updateById(channel);
     }

@@ -1,6 +1,7 @@
 package com.th.devops.biz.executor;
 
 import com.th.common.core.utils.StrUtil;
+import com.th.devops.api.enums.ReleaseStrategyEnum;
 import com.th.devops.biz.util.KubeConfigUtil;
 import com.th.devops.biz.util.ProcessUtil;
 import org.springframework.stereotype.Component;
@@ -55,7 +56,7 @@ public class K8sStepExecutor implements StepExecutor {
             if (!setResult.isSuccess()) {
                 return setResult;
             }
-            if (Integer.valueOf(2).equals(context.getStrategy())) {
+            if (ReleaseStrategyEnum.RESTART.getCode().equals(context.getStrategy())) {
                 List<String> restart = new ArrayList<>(List.of("kubectl"));
                 if (kubeconfig != null) {
                     restart.add("--kubeconfig");

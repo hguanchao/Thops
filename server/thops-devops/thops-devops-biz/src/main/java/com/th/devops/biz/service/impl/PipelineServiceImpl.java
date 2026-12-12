@@ -23,6 +23,7 @@ import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.PipelineVersion;
 import com.th.devops.api.enums.AppStatusEnum;
 import com.th.devops.api.enums.EnvTypeEnum;
+import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.enums.StageTypeEnum;
 import com.th.devops.api.vo.PipelineDetailVO;
 import com.th.devops.api.vo.PipelineVO;
@@ -236,7 +237,7 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
     @Override
     public boolean lock(Long pipelineId, Integer version, Integer locked) {
         PipelineVersion versionEntity = getVersion(pipelineId, version);
-        versionEntity.setLocked(locked == null || locked == 1 ? 1 : 0);
+        versionEntity.setLocked(locked == null || FlagEnum.YES.getCode().equals(locked) ? 1 : 0);
         return pipelineVersionMapper.updateById(versionEntity) > 0;
     }
 
@@ -261,7 +262,7 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
         PipelineVersion versionEntity = getVersion(pipelineId, version == null ? pipeline.getCurrentVersion() : version);
         PipelineDefinition definition = parseDefinition(versionEntity.getDefinition());
         return new PipelineVersionDefinition(versionEntity.getVersion(), definition,
-                versionEntity.getLocked() != null && versionEntity.getLocked() == 1);
+                FlagEnum.YES.getCode().equals(versionEntity.getLocked()));
     }
 
     /**
@@ -331,7 +332,7 @@ public class PipelineServiceImpl extends ServiceImpl<PipelineMapper, Pipeline> i
         vo.setCreateTime(pipeline.getCreateTime());
         vo.setTriggers(parseTriggers(pipeline.getTriggerConfig()));
         vo.setDefinition(parseDefinition(version.getDefinition()));
-        vo.setLocked(version.getLocked() != null && version.getLocked() == 1);
+        vo.setLocked(FlagEnum.YES.getCode().equals(version.getLocked()));
         return vo;
     }
 

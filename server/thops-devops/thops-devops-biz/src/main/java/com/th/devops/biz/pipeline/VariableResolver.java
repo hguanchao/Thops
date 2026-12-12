@@ -8,6 +8,7 @@ import com.th.devops.api.dto.pipeline.StageDef;
 import com.th.devops.api.dto.pipeline.TaskDef;
 import com.th.devops.api.dto.pipeline.VariableDef;
 import com.th.devops.api.entity.EnvVariable;
+import com.th.devops.api.enums.FlagEnum;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -48,7 +49,7 @@ public class VariableResolver {
         }
         if (CollUtil.isNotEmpty(envVariables)) {
             for (EnvVariable variable : envVariables) {
-                String value = variable.getSecret() != null && variable.getSecret() == 1
+                String value = FlagEnum.YES.getCode().equals(variable.getSecret())
                         ? cipherTemplate.decrypt(variable.getValueCipher()) : variable.getValueCipher();
                 result.put(variable.getKey(), value);
             }
@@ -130,7 +131,7 @@ public class VariableResolver {
         }
         if (CollUtil.isNotEmpty(envVariables)) {
             for (EnvVariable variable : envVariables) {
-                if (variable.getSecret() != null && variable.getSecret() == 1) {
+                if (FlagEnum.YES.getCode().equals(variable.getSecret())) {
                     String value = cipherTemplate.decrypt(variable.getValueCipher());
                     if (value != null && !value.isEmpty()) {
                         secrets.add(value);

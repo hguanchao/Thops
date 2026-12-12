@@ -10,6 +10,7 @@ import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
 import com.th.devops.api.entity.RunTask;
+import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.enums.RunStatusEnum;
 import com.th.devops.api.enums.StageStatusEnum;
 import com.th.devops.biz.config.DevopsProperties;
@@ -128,7 +129,7 @@ public class PromptBuilder {
         }
         builder.append("## 环境变量（敏感值已脱敏）\n");
         for (EnvVariable variable : variables) {
-            String value = variable.getSecret() != null && variable.getSecret() == 1
+            String value = FlagEnum.YES.getCode().equals(variable.getSecret())
                     ? "******" : cipherTemplate.decrypt(variable.getValueCipher());
             builder.append(variable.getKey()).append('=').append(StrUtil.toStr(value)).append('\n');
         }

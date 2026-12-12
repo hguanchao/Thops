@@ -26,6 +26,7 @@ import com.th.devops.api.entity.ReleaseStage;
 import com.th.devops.api.enums.ApprovalStatusEnum;
 import com.th.devops.api.enums.ApprovalTypeEnum;
 import com.th.devops.api.enums.EnvTypeEnum;
+import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.enums.GateMetricEnum;
 import com.th.devops.api.enums.NotifyEventEnum;
 import com.th.devops.api.enums.ReleaseStatusEnum;
@@ -116,7 +117,7 @@ public class ReleaseServiceImpl implements IReleaseService {
             throw new ServiceException("制品不属于该应用");
         }
         if (EnvTypeEnum.PROD.getCode().equals(env.getType())
-                && !Integer.valueOf(1).equals(artifact.getPromoted())) {
+                && !FlagEnum.YES.getCode().equals(artifact.getPromoted())) {
             throw new ServiceException(DevopsError.ARTIFACT_NOT_PROMOTED, "生产发布只能选择已晋级制品");
         }
         AppEnv appEnv = appEnvMapper.selectOne(Wrappers.<AppEnv>lambdaQuery()
@@ -156,11 +157,11 @@ public class ReleaseServiceImpl implements IReleaseService {
             gateError = "staging 环境尚无通过的门禁记录";
         }
         List<GateResult> gateResults = gateService.evaluateRelease(release, env);
-        if (gateResults.stream().anyMatch(item -> item.getPassed() != null && item.getPassed() == 0)) {
+        if (gateResults.stream().anyMatch(item -> FlagEnum.NO.getCode().equals(item.getPassed()))) {
             gateFailed = true;
             gateError = "发布门禁指标未达标";
         }
-        boolean requireApproval = env.getRequireApproval() != null && env.getRequireApproval() == 1;
+        boolean requireApproval = FlagEnum.YES.getCode().equals(env.getRequireApproval());
         if (gateFailed) {
             release.setStatus(ReleaseStatusEnum.REJECTED.getCode());
             release.setErrorMsg(gateError);
@@ -206,7 +207,7 @@ public class ReleaseServiceImpl implements IReleaseService {
                 .eq(Approval::getType, ApprovalTypeEnum.RUN.getCode())
                 .eq(Approval::getStatus, ApprovalStatusEnum.APPROVED.getCode())) > 0;
         if (!admitted) {
-            if (!Integer.valueOf(1).equals(artifact.getPromoted())) {
+            if (!FlagEnum.YES.getCode().equals(artifact.getPromoted())) {
                 throw new ServiceException(DevopsError.ARTIFACT_NOT_PROMOTED,
                         "流水线未经过准入审批时，生产发布只能选择已晋级制品");
             }
@@ -246,10 +247,10 @@ public class ReleaseServiceImpl implements IReleaseService {
         releaseMapper.insert(release);
         createStages(release, env);
         if (gateService.evaluateRelease(release, env).stream()
-                .anyMatch(item -> item.getPassed() != null && item.getPassed() == 0)) {
+                .anyMatch(item -> FlagEnum.NO.getCode().equals(item.getPassed()))) {
             throw new ServiceException("发布门禁指标未达标");
         }
-        boolean requireApproval = env.getRequireApproval() != null && env.getRequireApproval() == 1;
+        boolean requireApproval = FlagEnum.YES.getCode().equals(env.getRequireApproval());
         if (requireApproval) {
             release.setStatus(ReleaseStatusEnum.PENDING_APPROVAL.getCode());
             releaseMapper.updateById(release);
@@ -449,7 +450,7 @@ public class ReleaseServiceImpl implements IReleaseService {
                 }
                 release.setErrorMsg(null);
                 Env env = envMapper.selectById(release.getEnvId());
-                if (env != null && env.getRequireApproval() != null && env.getRequireApproval() == 1) {
+                if (env != null && FlagEnum.YES.getCode().equals(env.getRequireApproval())) {
                     release.setStatus(ReleaseStatusEnum.PENDING_APPROVAL.getCode());
                     releaseMapper.updateById(release);
                     updateStageStatus(release.getId(), "approval", StageStatusEnum.RUNNING, null);

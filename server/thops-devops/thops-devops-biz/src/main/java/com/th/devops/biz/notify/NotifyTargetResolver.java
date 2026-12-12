@@ -3,11 +3,13 @@ package com.th.devops.biz.notify;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.th.common.core.utils.CollUtil;
 import com.th.common.core.utils.StrUtil;
-import com.th.system.api.feign.ISystemFeign;
-import com.th.system.api.vo.UserImVO;
 import com.th.devops.api.entity.AppMember;
 import com.th.devops.api.entity.NotifyChannel;
+import com.th.devops.api.enums.NotifyTargetModeEnum;
+import com.th.devops.api.enums.NotifyTypeEnum;
 import com.th.devops.biz.mapper.AppMemberMapper;
+import com.th.system.api.feign.ISystemFeign;
+import com.th.system.api.vo.UserImVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -36,7 +38,7 @@ public class NotifyTargetResolver {
         if (channel == null) {
             return null;
         }
-        if (!Integer.valueOf(2).equals(channel.getTargetMode())
+        if (!NotifyTargetModeEnum.APP_MEMBER.getCode().equals(channel.getTargetMode())
                 || channel.getAppId() == null || StrUtil.isBlank(channel.getMemberRoles())) {
             return channel.getTargetUser();
         }
@@ -61,6 +63,6 @@ public class NotifyTargetResolver {
         List<String> imUserIds = users == null ? List.of() : users.stream()
                 .map(UserImVO::getImUserId).filter(StrUtil::isNotBlank).distinct().toList();
         return imUserIds.isEmpty() ? channel.getTargetUser()
-                : String.join(Integer.valueOf(1).equals(channel.getType()) ? "|" : ",", imUserIds);
+                : String.join(NotifyTypeEnum.WECOM.getCode().equals(channel.getType()) ? "|" : ",", imUserIds);
     }
 }

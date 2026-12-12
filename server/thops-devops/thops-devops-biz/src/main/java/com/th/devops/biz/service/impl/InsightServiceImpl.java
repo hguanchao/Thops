@@ -19,6 +19,7 @@ import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.StatDaily;
+import com.th.devops.api.enums.AiFeedbackEnum;
 import com.th.devops.api.enums.ReleaseStatusEnum;
 import com.th.devops.api.enums.ReleaseTypeEnum;
 import com.th.devops.api.enums.RunStatusEnum;
@@ -182,8 +183,8 @@ public class InsightServiceImpl implements IInsightService {
         List<AiAnalysis> analyses = aiAnalysisMapper.selectList(Wrappers.<AiAnalysis>lambdaQuery());
         AiStatVO vo = new AiStatVO();
         vo.setTotal((long) analyses.size());
-        long useful = analyses.stream().filter(item -> item.getFeedback() != null && item.getFeedback() == 1).count();
-        long useless = analyses.stream().filter(item -> item.getFeedback() != null && item.getFeedback() == 2).count();
+        long useful = analyses.stream().filter(item -> AiFeedbackEnum.USEFUL.getCode().equals(item.getFeedback())).count();
+        long useless = analyses.stream().filter(item -> AiFeedbackEnum.USELESS.getCode().equals(item.getFeedback())).count();
         vo.setUseful(useful);
         vo.setUseless(useless);
         vo.setAdoptionRate(useful + useless == 0 ? 0D : round(useful / (double) (useful + useless)));

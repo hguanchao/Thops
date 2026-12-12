@@ -7,6 +7,7 @@ import com.th.common.security.utils.CipherTemplate;
 import com.th.devops.api.entity.NotifyChannel;
 import com.th.devops.api.entity.NotifyRecord;
 import com.th.devops.api.enums.NotifyEventEnum;
+import com.th.devops.api.enums.NotifySendModeEnum;
 import com.th.devops.api.enums.NotifyStatusEnum;
 import com.th.devops.api.enums.NotifyTypeEnum;
 import com.th.devops.biz.mapper.NotifyRecordMapper;
@@ -56,7 +57,7 @@ public class NotifySender {
         try {
             if (NotifyEventEnum.APPROVAL_PENDING.equals(event)) {
                 sendApproval(channel, message);
-            } else if (Integer.valueOf(2).equals(channel.getSendMode())) {
+            } else if (NotifySendModeEnum.APP.getCode().equals(channel.getSendMode())) {
                 Map<String, String> config = appConfig(channel);
                 String target = targetResolver.resolve(channel);
                 if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
@@ -94,7 +95,7 @@ public class NotifySender {
     }
 
     private void sendApproval(NotifyChannel channel, NotifyMessage message) {
-        boolean appMode = Integer.valueOf(2).equals(channel.getSendMode());
+        boolean appMode = NotifySendModeEnum.APP.getCode().equals(channel.getSendMode());
         String target = targetResolver.resolve(channel);
         if (NotifyTypeEnum.WECOM.getCode().equals(channel.getType())) {
             if (appMode) {

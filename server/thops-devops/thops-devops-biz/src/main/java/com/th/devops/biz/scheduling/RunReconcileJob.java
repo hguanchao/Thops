@@ -7,7 +7,11 @@ import com.th.devops.api.entity.Pipeline;
 import com.th.devops.api.entity.Run;
 import com.th.devops.api.entity.RunStage;
 import com.th.devops.api.entity.RunTask;
+import com.th.devops.api.enums.ExecutorTypeEnum;
+import com.th.devops.api.enums.PrecheckStatusEnum;
+import com.th.devops.api.enums.RunStatusEnum;
 import com.th.devops.api.enums.StageStatusEnum;
+import com.th.devops.api.enums.StageTypeEnum;
 import com.th.devops.biz.constant.DevopsConst;
 import com.th.devops.biz.jenkins.JenkinsClient;
 import com.th.devops.biz.mapper.AppMapper;
@@ -70,16 +74,16 @@ public class RunReconcileJob {
         if (app == null || pipeline == null) {
             return;
         }
-        if (run.getStatus() != null && run.getStatus() == 5
-                && Integer.valueOf(9).equals(stage.getStageType())) {
+        if (RunStatusEnum.WAITING_APPROVAL.getCode().equals(run.getStatus())
+                && StageTypeEnum.ADMISSION.getCode().equals(stage.getStageType())) {
             // 等待审批属于正常停留，不能按超时失败处理
             return;
         }
         if (stage.getBuildNo() == null || stage.getBuildNo() == 0) {
             long wait = stage.getStartedAt() == null ? 0
                     : (System.currentTimeMillis() - stage.getStartedAt().getTime()) / 1000;
-            long limit = Integer.valueOf(1).equals(stage.getExecutor())
-                    || Integer.valueOf(9).equals(stage.getStageType())
+            long limit = ExecutorTypeEnum.JENKINS.getCode().equals(stage.getExecutor())
+                    || StageTypeEnum.ADMISSION.getCode().equals(stage.getStageType())
                     ? DevopsConst.RECONCILE_STALE_SECONDS : DevopsConst.RECONCILE_FAIL_SECONDS;
             if (wait > limit) {
                 failStage(stage, run.getId(), "阶段长时间未开始执行，判定失败");
@@ -107,10 +111,10 @@ public class RunReconcileJob {
             runStageMapper.updateById(stage);
             finishTasks(stage, success ? StageStatusEnum.SUCCESS : StageStatusEnum.FAILED,
                     success ? 0 : 1, success ? null : "Jenkins 构建结果：" + result);
-            if (success && Integer.valueOf(1).equals(stage.getStageType())) {
+            if (success && StageTypeEnum.PRECHECK.getCode().equals(stage.getStageType())) {
                 try {
                     var review = precheckService.review(run, stage);
-                    if (!Integer.valueOf(1).equals(review.getStatus())) {
+                    if (!PrecheckStatusEnum.PASS.getCode().equals(review.getStatus())) {
                         stage.setStatus(StageStatusEnum.FAILED.getCode());
                         stage.setErrorMsg("预检审查未通过：" + review.getSummary());
                         runStageMapper.updateById(stage);

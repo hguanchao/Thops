@@ -15,6 +15,7 @@ import com.th.devops.api.entity.Env;
 import com.th.devops.api.entity.GateResult;
 import com.th.devops.api.entity.Release;
 import com.th.devops.api.enums.EnvTypeEnum;
+import com.th.devops.api.enums.FlagEnum;
 import com.th.devops.api.enums.GateMetricEnum;
 import com.th.devops.api.enums.GateScopeEnum;
 import com.th.devops.api.enums.GateSource;
@@ -135,7 +136,7 @@ public class GateServiceImpl implements IGateService {
     @Override
     public boolean releaseGatePassed(Long releaseId) {
         List<GateResult> results = listByRelease(releaseId);
-        return CollUtil.isNotEmpty(results) && results.stream().allMatch(item -> item.getPassed() != null && item.getPassed() == 1);
+        return CollUtil.isNotEmpty(results) && results.stream().allMatch(item -> FlagEnum.YES.getCode().equals(item.getPassed()));
     }
 
     @Override
