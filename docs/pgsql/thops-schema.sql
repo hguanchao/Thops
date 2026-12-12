@@ -2,7 +2,7 @@
 -- Thops 数据库表结构与初始数据（PostgreSQL 16）
 --
 -- 共 45 张表：系统管理域 sys_* 12 张，CI/CD 业务域 dev_* 33 张；
--- 初始数据为默认项目，以及 CI/CD 菜单、按钮权限码和示例角色。
+-- 初始数据为默认租户、超级管理员、默认项目，以及 CI/CD 菜单、按钮权限码和示例角色。
 -- 菜单 perms 与后端 @PreAuthorize / 前端 can() 一致，生产库按需调整 id、图标与角色授权。
 --
 -- 使用方式：
@@ -2298,6 +2298,10 @@ CREATE INDEX idx_sys_tenant_code ON sys_tenant (code);
 -- ----------------------------
 -- Records of sys_tenant
 -- ----------------------------
+-- 默认租户：编码 000000 与 SysConst.DEFAULT_TENANT 一致，登录未传租户时使用
+INSERT INTO sys_tenant (id, code, name, status)
+VALUES (970000000000009001, '000000', 'Thops', 1)
+ON CONFLICT (id) DO NOTHING;
 
 -- ----------------------------
 -- Table structure for sys_user
@@ -2357,6 +2361,10 @@ CREATE INDEX idx_sys_user_status ON sys_user (status);
 -- ----------------------------
 -- Records of sys_user
 -- ----------------------------
+-- 超级管理员 admin：初始密码 123456（SysConst.DEFAULT_PASSWORD 的 BCrypt 密文），上线后请立即修改
+INSERT INTO sys_user (id, tenant_id, account, password, nickname, avatar, gender, is_super, status)
+VALUES (970000000000009002, '000000', 'admin', '$2a$10$w8M5L77AW0/jgJgyEZLojujjTckkStwoAfM9tcCF4ud4I82lpkBIa', '超级管理员', 'https://cdn4.iconfinder.com/data/icons/avatars-xmas-giveaway/128/man_male_avatar_portrait-128.png', 1, 1, 1)
+ON CONFLICT (id) DO NOTHING;
 
 -- ----------------------------
 -- Table structure for sys_user_role
